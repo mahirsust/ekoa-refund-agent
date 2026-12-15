@@ -29,9 +29,7 @@ def upload_document(
         )
     data = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
-        raise HTTPException(
-            status.HTTP_413_CONTENT_TOO_LARGE, detail="File is larger than 1 MB"
-        )
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail="File is larger than 1 MB")
     try:
         markdown = data.decode("utf-8")
     except UnicodeDecodeError:

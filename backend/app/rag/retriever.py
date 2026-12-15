@@ -37,6 +37,9 @@ def hybrid_search(
     The access filter sits inside each prefetch, never after fusion: filtering after
     fusion would let restricted chunks take top-k slots and then be dropped.
     """
+    with qdrant_errors():
+        if not client.collection_exists(name):
+            return []  # nothing indexed yet: no sources, so the answer step declines
     allowed = access_filter(role)
     dense_vector = embedder.embed([query])[0]
     with qdrant_errors():

@@ -43,9 +43,7 @@ def ensure_collection(client: QdrantClient, name: str, dim: int) -> None:
             client.create_payload_index(name, field_name=field, field_schema=schema)
 
 
-def upsert_chunks(
-    client: QdrantClient, name: str, chunks: list[Chunk], embedder: Embedder
-) -> int:
+def upsert_chunks(client: QdrantClient, name: str, chunks: list[Chunk], embedder: Embedder) -> int:
     if not chunks:
         return 0
     dense = embedder.embed([c.embed_text for c in chunks])
@@ -63,6 +61,25 @@ def upsert_chunks(
     with qdrant_errors():
         client.upsert(name, points=points, wait=True)
     return len(points)
+
+
+def delete_stale_chunks(
+    client: QdrantClient, name: str, doc_id: str, version: str, keep_ids: list[str]
+) -> None:
+    """Delete chunks of this (doc_id, version) that the latest upload no longer contains.
+
+    Re-uploading a version replaces it; without this, a clause cut from the file would
+    stay searchable with its old allowed_roles.
+    """
+    stale = models.Filter(
+        must=[
+            models.FieldCondition(key="doc_id", match=models.MatchValue(value=doc_id)),
+            models.FieldCondition(key="version", match=models.MatchValue(value=version)),
+        ],
+        must_not=[models.HasIdCondition(has_id=list(keep_ids))],
+    )
+    with qdrant_errors():
+        client.delete(name, points_selector=models.FilterSelector(filter=stale), wait=True)
 
 
 def retire_other_versions(client: QdrantClient, name: str, doc_id: str, keep_version: str) -> int:

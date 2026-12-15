@@ -57,5 +57,25 @@ def test_noncurrent_upload_does_not_retire(qdrant: QdrantClient, collection: str
     assert docs[("refund-policy", "v2")]["is_current"] is False
 
 
+def test_reupload_same_version_drops_removed_clause(qdrant: QdrantClient, collection: str) -> None:
+    """Re-uploading a version replaces it: a clause cut from the file must stop being
+    searchable, or it would keep answering with its old allowed_roles."""
+    embedder = FakeEmbedder()
+    ingest_markdown(qdrant, collection, embedder, MINI)
+    without_22 = MINI.replace(
+        "### §2.2 Opened software\nOpened software is not refundable unless the licence key "
+        "was never activated. Unactivated keys are refunded in full.\n\n",
+        "",
+    )
+    assert "§2.2" not in without_22
+
+    result = ingest_markdown(qdrant, collection, embedder, without_22)
+
+    results = hybrid_search(qdrant, collection, embedder, "opened software licence key", "employee")
+    assert all(r.chunk.clause_id != "§2.2" for r in results)
+    docs = {(d["doc_id"], d["version"]): d for d in _list_documents(collection)}
+    assert docs[("refund-policy", "v3")]["chunk_count"] == result.chunks_indexed == 2
+
+
 def test_list_empty_collection(collection: str) -> None:
     assert _list_documents(collection) == []

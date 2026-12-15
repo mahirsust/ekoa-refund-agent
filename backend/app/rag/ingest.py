@@ -11,7 +11,12 @@ from qdrant_client import QdrantClient
 
 from app.llm.base import Embedder
 from app.rag.chunking import chunk_document
-from app.rag.qdrant_store import ensure_collection, retire_other_versions, upsert_chunks
+from app.rag.qdrant_store import (
+    delete_stale_chunks,
+    ensure_collection,
+    retire_other_versions,
+    upsert_chunks,
+)
 
 
 class IngestResult(BaseModel):
@@ -29,6 +34,7 @@ def ingest_markdown(
     doc_id, version = chunks[0].doc_id, chunks[0].version
     ensure_collection(client, name, embedder.dim)
     count = upsert_chunks(client, name, chunks, embedder)
+    delete_stale_chunks(client, name, doc_id, version, [c.chunk_id for c in chunks])
     if chunks[0].is_current:
         retire_other_versions(client, name, doc_id, version)
     return IngestResult(doc_id=doc_id, version=version, chunks_indexed=count)

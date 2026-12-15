@@ -48,5 +48,13 @@ def test_superseded_hidden(qdrant: QdrantClient, indexed: str) -> None:
     assert all(r.chunk.version == "v3" for r in results)
 
 
+def test_missing_collection_returns_nothing(qdrant: QdrantClient, collection: str) -> None:
+    """Before anything is indexed, a question gets no sources (and so the decline copy),
+    not a 500."""
+    assert not qdrant.collection_exists(collection)
+
+    assert _search(qdrant, collection, "refund", "employee") == []
+
+
 def test_returns_at_most_k(qdrant: QdrantClient, indexed: str) -> None:
     assert len(_search(qdrant, indexed, "refund", "admin", k=2)) <= 2

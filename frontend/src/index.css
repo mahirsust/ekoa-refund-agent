@@ -1,0 +1,25 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Public Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Source Serif 4 Variable', ui-serif, Georgia, serif;
+
+  --color-ink: #1d2433;
+  --color-paper: #f5f7fa;
+  --color-panel: #ffffff;
+  --color-rule: #d5dbe5;
+  --color-muted: #586174;
+  --color-accent: #2b3fb0;
+  --color-accent-deep: #1f2e85;
+  --color-highlight: #fff1a8;
+  --color-highlight-edge: #e6c94a;
+  --color-danger: #b42318;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+}

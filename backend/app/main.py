@@ -1,10 +1,22 @@
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, Request
+from fastapi.responses import JSONResponse
 
-from app.api import auth
+from app.api import auth, chat
+from app.api.deps import init_app_state
+from app.core.config import get_settings
+from app.core.errors import UpstreamUnavailable
+
+
+async def _upstream_unavailable(request: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, UpstreamUnavailable)
+    return JSONResponse(status_code=503, content={"detail": f"{exc.service} is unavailable"})
 
 
 def create_app() -> FastAPI:
     app = FastAPI(title="EKOA")
+    init_app_state(app, get_settings())
+    app.add_exception_handler(UpstreamUnavailable, _upstream_unavailable)
+
     api = APIRouter(prefix="/api")
 
     @api.get("/health")
@@ -12,5 +24,6 @@ def create_app() -> FastAPI:
         return {"status": "ok"}
 
     api.include_router(auth.router)
+    api.include_router(chat.router)
     app.include_router(api)
     return app

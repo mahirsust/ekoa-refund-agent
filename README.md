@@ -71,6 +71,10 @@ All timings are end to end, measured on a laptop on 2026-12-15 with `qwen2.5:3b-
 
 If Ollama or Qdrant is not running, questions return "ollama is unavailable" or "qdrant is unavailable" instead of an answer.
 
+### Known limits
+
+- **Everyday words can miss the policy's own terms.** For example, "What is the return policy of a product?" is declined, while "What is the refund policy for a product?" is answered. The policy talks about refunds and a refund window, not returns. The small local model is strict about this, and retrieval ranks the right clause too low. Retrieval-quality work in a later slice addresses this, measured against [`eval/datasets/seed-cases.md`](eval/datasets/seed-cases.md). Until then, phrase questions in the policy's terms.
+
 ### Tests
 
 ```bash

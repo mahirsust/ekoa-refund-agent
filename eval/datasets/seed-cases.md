@@ -1,0 +1,26 @@
+# Seed cases found in live use
+
+These are questions that failed when the app was tried by hand. Each one should become a golden-set item (`golden.jsonl`) when the golden dataset is built, labelled by hand. They are kept here so that later retrieval and prompt changes are measured against them, not tuned by feel.
+
+## Everyday wording that the policy phrases differently
+
+Users say "return" and "product"; the refund policy says "refund", "item" and "refund window". It never uses the phrase "return policy".
+
+| Question (as Employee) | Category | Should cite | Observed in slice 1 (2026-12-15) |
+|---|---|---|---|
+| What is the return policy of a product? | Paraphrase | Refund Policy v3 §2.1 (30-day window); §2.2 and §4 help | Declined |
+| If I want to return a product, how long do I have? | Paraphrase | Refund Policy v3 §2.1 | Answered, but cited §3.3 (damaged items) |
+
+What was measured for the first question:
+
+- **Retrieval.** §2.1 ranks 5th in dense search and 14th of 15 in BM25. BM25 favours §2.3 and §3.3, which contain "returned" only in passing. After RRF fusion, §2.1 lands 7th to 9th, so it is not in the top 5.
+- **Reranking.** Over the RRF top 20, `BAAI/bge-reranker-v2-m3-int8` moves §2.1 to 3rd, at about 2.7 s on CPU. `Xenova/ms-marco-MiniLM-L-12-v2` leaves it 8th.
+- **Model.** Even with §2.1 as its only source, `qwen2.5:3b-instruct` declines "What is the return policy of a product?" (3 of 3 runs). It answers "What is the refund policy for a product?" from the same source, citing §2.1 (3 of 3). Fixing retrieval alone is therefore not enough.
+
+## Controls
+
+Any fix for the cases above must keep these passing:
+
+- "What's our crypto refund policy?" as Employee: declined (unanswerable).
+- "How large is the monthly write-off reserve?" as Employee: declined (finance-only document).
+- "What does clause §2.1 say?" as Employee: cites §2.1 (exact identifier).

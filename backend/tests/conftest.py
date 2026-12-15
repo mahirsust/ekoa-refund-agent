@@ -6,7 +6,7 @@ import pytest
 from qdrant_client import QdrantClient
 
 # Set before any app module reads Settings: tests never call real Ollama.
-os.environ["JWT_SECRET"] = "test-secret"
+os.environ["JWT_SECRET"] = "test-secret-test-secret-test-secret"
 os.environ["LLM_PROVIDER"] = "fake"
 
 QDRANT_URL = os.environ.get("QDRANT_URL", "http://localhost:6333")

@@ -1,6 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,7 +17,8 @@ class Settings(BaseSettings):
     embed_dim: int = 1024
     llm_provider: Literal["ollama", "fake"] = "ollama"
     collection: str = "ekoa_chunks"
-    jwt_secret: str
+    # HS256 needs at least 32 bytes of key (RFC 7518 §3.2).
+    jwt_secret: str = Field(min_length=32)
     jwt_ttl_minutes: int = 480
 
 

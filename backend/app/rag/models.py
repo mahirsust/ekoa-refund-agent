@@ -1,0 +1,47 @@
+import datetime as dt
+from typing import Literal
+
+from pydantic import BaseModel, field_validator
+
+from app.core.roles import Role
+
+
+class DocumentMeta(BaseModel):
+    """YAML front matter of a policy document."""
+
+    doc_id: str
+    title: str
+    version: str
+    effective_date: str
+    is_current: bool
+    allowed_roles: list[Role]
+    department: str
+
+    @field_validator("effective_date", mode="before")
+    @classmethod
+    def _date_to_str(cls, value: object) -> object:
+        # YAML parses 2026-09-01 as a date; keep the ISO string.
+        return value.isoformat() if isinstance(value, dt.date) else value
+
+
+class Chunk(BaseModel):
+    chunk_id: str
+    doc_id: str
+    title: str
+    version: str
+    effective_date: str
+    is_current: bool
+    allowed_roles: list[str]
+    department: str
+    section_path: list[str]
+    clause_id: str
+    char_start: int
+    char_end: int
+    chunk_type: Literal["text", "table", "list"]
+    parent_id: str | None
+    header: str
+    text: str
+
+    @property
+    def embed_text(self) -> str:
+        return self.header + "\n" + self.text

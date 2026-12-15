@@ -1,6 +1,7 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 
+from pydantic import BaseModel
 from qdrant_client import QdrantClient, models
 from qdrant_client.http.exceptions import ResponseHandlingException
 
@@ -62,3 +63,63 @@ def upsert_chunks(
     with qdrant_errors():
         client.upsert(name, points=points, wait=True)
     return len(points)
+
+
+def retire_other_versions(client: QdrantClient, name: str, doc_id: str, keep_version: str) -> int:
+    """Mark every current chunk of `doc_id` from another version as not current."""
+    stale = models.Filter(
+        must=[
+            models.FieldCondition(key="doc_id", match=models.MatchValue(value=doc_id)),
+            models.FieldCondition(key="is_current", match=models.MatchValue(value=True)),
+        ],
+        must_not=[
+            models.FieldCondition(key="version", match=models.MatchValue(value=keep_version))
+        ],
+    )
+    with qdrant_errors():
+        count = client.count(name, count_filter=stale, exact=True).count
+        if count:
+            client.set_payload(name, payload={"is_current": False}, points=stale, wait=True)
+    return count
+
+
+class DocumentSummary(BaseModel):
+    doc_id: str
+    title: str
+    version: str
+    is_current: bool
+    allowed_roles: list[str]
+    chunk_count: int
+
+
+_SUMMARY_FIELDS = ["doc_id", "title", "version", "is_current", "allowed_roles"]
+
+
+def list_documents(client: QdrantClient, name: str) -> list[DocumentSummary]:
+    """One row per (doc_id, version), aggregated from chunk payloads."""
+    summaries: dict[tuple[str, str], DocumentSummary] = {}
+    with qdrant_errors():
+        if not client.collection_exists(name):
+            return []
+        offset: models.ExtendedPointId | None = None
+        while True:
+            points, offset = client.scroll(
+                name, limit=256, offset=offset, with_payload=_SUMMARY_FIELDS, with_vectors=False
+            )
+            for point in points:
+                p = point.payload or {}
+                key = (p["doc_id"], p["version"])
+                if key in summaries:
+                    summaries[key].chunk_count += 1
+                else:
+                    summaries[key] = DocumentSummary(
+                        doc_id=p["doc_id"],
+                        title=p["title"],
+                        version=p["version"],
+                        is_current=p["is_current"],
+                        allowed_roles=p["allowed_roles"],
+                        chunk_count=1,
+                    )
+            if offset is None:
+                break
+    return [summaries[k] for k in sorted(summaries)]

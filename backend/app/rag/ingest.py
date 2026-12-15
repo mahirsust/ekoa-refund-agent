@@ -11,7 +11,7 @@ from qdrant_client import QdrantClient
 
 from app.llm.base import Embedder
 from app.rag.chunking import chunk_document
-from app.rag.qdrant_store import ensure_collection, upsert_chunks
+from app.rag.qdrant_store import ensure_collection, retire_other_versions, upsert_chunks
 
 
 class IngestResult(BaseModel):
@@ -26,9 +26,12 @@ def ingest_markdown(
     chunks = chunk_document(markdown)
     if not chunks:
         raise ValueError("document has no '###' clauses to index")
+    doc_id, version = chunks[0].doc_id, chunks[0].version
     ensure_collection(client, name, embedder.dim)
     count = upsert_chunks(client, name, chunks, embedder)
-    return IngestResult(doc_id=chunks[0].doc_id, version=chunks[0].version, chunks_indexed=count)
+    if chunks[0].is_current:
+        retire_other_versions(client, name, doc_id, version)
+    return IngestResult(doc_id=doc_id, version=version, chunks_indexed=count)
 
 
 def main(argv: list[str]) -> int:

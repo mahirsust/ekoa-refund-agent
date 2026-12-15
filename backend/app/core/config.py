@@ -1,0 +1,25 @@
+from functools import lru_cache
+from typing import Literal
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """All configuration comes from the environment (or a local .env file)."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    qdrant_url: str = "http://localhost:6333"
+    ollama_host: str = "http://localhost:11434"
+    chat_model: str = "qwen2.5:3b-instruct"
+    embed_model: str = "bge-m3"
+    embed_dim: int = 1024
+    llm_provider: Literal["ollama", "fake"] = "ollama"
+    collection: str = "ekoa_chunks"
+    jwt_secret: str
+    jwt_ttl_minutes: int = 480
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # type: ignore[call-arg]  # jwt_secret is read from the environment

@@ -26,6 +26,7 @@ playwright-report/
 
 # Editors / tools / OS
 .superpowers/
+.playwright-mcp/
 .claude/
 .vscode/
 .idea/

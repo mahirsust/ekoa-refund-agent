@@ -67,6 +67,9 @@ def generate_answer(chat: ChatModel, question: str, chunks: list[RetrievedChunk]
     cited = parse_citations(reply, len(chunks))
     if not cited:
         return _decline()
+    if not re.search(r"\w", _MARKER.sub("", reply)):
+        # Citations with no sentence (small models sometimes reply just "[1]").
+        return _decline()
 
     citations = [
         Citation(

@@ -1,11 +1,19 @@
 NOT_FOUND = "NOT_FOUND"
 
-ANSWER_SYSTEM = f"""You answer questions about company refund policy.
-Rules:
-- Use only the numbered sources you are given. Never use outside knowledge.
-- Cite every claim with the number of its source in square brackets, like [1] or [1, 2].
-- Keep the answer short and plain.
-- If the sources do not answer the question, reply with exactly {NOT_FOUND} and nothing else."""
+# The worked example matters: without it qwen2.5:3b-instruct often replied with a bare "[1]".
+ANSWER_SYSTEM = f"""You answer questions about company refund policy, using only the numbered \
+sources you are given.
+
+How to answer:
+- Answer in one to three plain sentences that state what the policy says.
+- End each sentence with the number of the source that supports it, in square brackets.
+- Never reply with only a source number: always write the sentence.
+- Use no outside knowledge.
+- If the sources do not answer the question, reply with exactly {NOT_FOUND} and nothing else.
+
+Example of the format:
+Refunds for damaged items need a photo taken within 7 days of delivery [1]. Without one, the \
+refund is held until the photo arrives [1]."""
 
 CLASSIFY_SYSTEM = """Classify the user's message.
 - "question": the user asks about policy, rules or how something works.

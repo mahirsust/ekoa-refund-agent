@@ -65,6 +65,16 @@ def test_uncited_answer_declines(chunks: list[RetrievedChunk]) -> None:
     assert answer.citations == []
 
 
+@pytest.mark.parametrize("reply", ["[1]", " [1] [2, 3]. ", "[1]\n"])
+def test_marker_only_answer_declines(chunks: list[RetrievedChunk], reply: str) -> None:
+    # Seen with qwen2.5:3b-instruct: a valid citation with no sentence is not an answer.
+    answer = generate_answer(FakeChat([reply]), "Partial returns?", chunks)
+
+    assert answer.declined
+    assert answer.text == DECLINE_TEXT
+    assert answer.citations == []
+
+
 def test_no_chunks_skips_model() -> None:
     chat = FakeChat([])
 

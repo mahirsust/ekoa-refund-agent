@@ -2,11 +2,28 @@
 
 The Enterprise Knowledge & Operations Agent (EKOA) answers refund-policy questions from company documents and turns refund requests into policy-checked, human-approved ERP actions.
 
-> **Status:** slice 1 of the build order is done: cited answers to policy questions, filtered by role, with Admin upload. Refund actions, evaluation and observability come in later slices.
+> **Status:** slice 1 is done: cited answers to policy questions, filtered by role, with Admin upload. See [Milestones](#milestones) for what comes next.
 
 ## Stack
 
 FastAPI · LangGraph · Qdrant · Postgres · Ollama (`bge-m3` embeddings) · MCP · React + TypeScript (Vite) · Ragas · Langfuse Cloud · Docker Compose · GitHub Actions
+
+## Milestones
+
+The project is planned as eight milestones, each ending in something you can demo. Evaluation is in place from milestone 2, so every later change is measured.
+
+The work is built in vertical slices. Each slice delivers one feature end to end, so it touches several milestones at once. Slice 1 (cited answers with roles) is done.
+
+| # | Milestone | Planned scope | Status |
+|---|---|---|---|
+| 1 | Skeleton | `docker compose up` starts every service, with health checks and CI | Partly done. Compose runs Qdrant, and the API has `/api/health`. The other services and CI are still to come. |
+| 2 | RAG core and evaluation | Ingestion, hybrid retrieval, answers with citations, golden dataset v0, retrieval metrics | Partly done. Ingestion, hybrid retrieval (dense plus BM25, fused with RRF) and cited answers work. The golden dataset and metrics are not started; the first [seed cases](eval/datasets/seed-cases.md) are recorded. |
+| 3 | Auth and permissions | JWT, role filters in Qdrant, an access-leak test in CI | Partly done. JWT login for four demo roles and role filters inside retrieval work, with tests. The leak test in CI is still to come. |
+| 4 | Retrieval quality | Reranker, generation metrics, ablation run | Not started. The [known limit](#known-limits) below belongs here. |
+| 5 | Actions back end | Mock ERP, MCP server, policy engine with unit tests | Not started. Refund requests get a "not available yet" reply. |
+| 6 | Agent | LangGraph workflow, approval pause and resume, idempotency, audit log | Started. A LangGraph graph sends each message to a policy answer or the refund-request reply. Approvals, idempotency and the audit log are still to come. |
+| 7 | Frontend | React + TypeScript, built alongside milestones 2–6: Ask page first, then Approvals, Audit and Evaluation | Partly done. Login, the Ask page with clickable citations, and the Admin Documents page work. The Approvals, Audit and Evaluation pages are still to come. |
+| 8 | Polish | README with architecture diagram and results, architecture decision records, recorded demo video | Not started. This README covers how to run slice 1. |
 
 ## Run slice 1
 

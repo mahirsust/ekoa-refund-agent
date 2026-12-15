@@ -1,0 +1,33 @@
+# Design docs (kept local)
+docs/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+dist/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Playwright
+test-results/
+playwright-report/
+
+# Editors / tools / OS
+.superpowers/
+.claude/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

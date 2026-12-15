@@ -1,5 +1,5 @@
 import { clearSession, getSession } from '../auth/session'
-import type { ChatResponse } from './types'
+import type { ChatResponse, DocumentSummary, IngestResult, LoginResponse, Role } from './types'
 
 export class UnauthorizedError extends Error {
   constructor() {
@@ -31,6 +31,25 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   }
   if (!response.ok) throw new Error(await errorDetail(response))
   return (await response.json()) as T
+}
+
+export function login(username: Role): Promise<LoginResponse> {
+  return apiFetch<LoginResponse>('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username }),
+  })
+}
+
+export function uploadDocument(file: File): Promise<IngestResult> {
+  const form = new FormData()
+  // Name the part explicitly: the backend accepts only `.md` filenames.
+  form.append('file', file, file.name)
+  return apiFetch<IngestResult>('/api/documents', { method: 'POST', body: form })
+}
+
+export function listDocuments(): Promise<DocumentSummary[]> {
+  return apiFetch<DocumentSummary[]>('/api/documents')
 }
 
 export function askQuestion(question: string): Promise<ChatResponse> {

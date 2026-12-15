@@ -1,12 +1,14 @@
 import { type FormEvent, useState } from 'react'
 import { askQuestion } from '../api/client'
 import type { ChatResponse } from '../api/types'
+import { useUnauthorizedRedirect } from '../auth/useUnauthorizedRedirect'
 import { AnswerText } from '../components/AnswerText'
 import { SourceList } from '../components/SourceList'
 
 const MAX_QUESTION = 2000
 
 export function AskPage() {
+  const handleUnauthorized = useUnauthorizedRedirect()
   const [question, setQuestion] = useState('')
   const [pending, setPending] = useState(false)
   const [result, setResult] = useState<ChatResponse | null>(null)
@@ -24,6 +26,7 @@ export function AskPage() {
     try {
       setResult(await askQuestion(question.trim()))
     } catch (err) {
+      if (handleUnauthorized(err)) return
       setResult(null)
       setError(err instanceof Error ? err.message : 'Something went wrong. Try again.')
     } finally {

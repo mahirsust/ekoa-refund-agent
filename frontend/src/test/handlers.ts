@@ -1,5 +1,12 @@
 import { http, HttpResponse } from 'msw'
-import type { ChatResponse, Citation } from '../api/types'
+import type {
+  ChatResponse,
+  Citation,
+  DocumentSummary,
+  IngestResult,
+  LoginResponse,
+  Role,
+} from '../api/types'
 
 export const evidenceCitation: Citation = {
   n: 1,
@@ -35,4 +42,45 @@ export const declinedAnswer: ChatResponse = {
   citations: [],
 }
 
-export const handlers = [http.post('*/api/chat', () => HttpResponse.json(citedAnswer))]
+const DISPLAY: Record<Role, string> = {
+  employee: 'Employee',
+  support_agent: 'Support agent',
+  finance_manager: 'Finance manager',
+  admin: 'Admin',
+}
+
+export const policyDoc: DocumentSummary = {
+  doc_id: 'refund-policy',
+  title: 'Refund Policy',
+  version: 'v3',
+  is_current: true,
+  allowed_roles: ['employee', 'support_agent', 'finance_manager', 'admin'],
+  chunk_count: 15,
+}
+
+export const financeDoc: DocumentSummary = {
+  doc_id: 'finance-refund-controls',
+  title: 'Finance Refund Controls',
+  version: 'v1',
+  is_current: true,
+  allowed_roles: ['finance_manager', 'admin'],
+  chunk_count: 6,
+}
+
+export const handlers = [
+  http.post('*/api/chat', () => HttpResponse.json(citedAnswer)),
+  http.post('*/api/auth/login', async ({ request }) => {
+    const { username } = (await request.json()) as { username: Role }
+    const body: LoginResponse = {
+      access_token: `token-${username}`,
+      token_type: 'bearer',
+      user: { username, display_name: DISPLAY[username], role: username },
+    }
+    return HttpResponse.json(body)
+  }),
+  http.get('*/api/documents', () => HttpResponse.json([policyDoc])),
+  http.post('*/api/documents', () => {
+    const body: IngestResult = { doc_id: 'refund-policy', version: 'v3', chunks_indexed: 9 }
+    return HttpResponse.json(body, { status: 201 })
+  }),
+]

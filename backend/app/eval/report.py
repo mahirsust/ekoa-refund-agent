@@ -1,0 +1,134 @@
+"""The evaluation report: written by the runner, served by the API.
+
+JSON keys are the field names; `dict[int, float]` keys (k values) serialise as strings.
+"""
+
+from typing import Literal, Self
+
+from pydantic import BaseModel
+
+RUN_ID_PATTERN = r"^\d{8}T\d{6}Z$"
+RUN_ID_FORMAT = "%Y%m%dT%H%M%SZ"
+
+
+class RunConfig(BaseModel):
+    embed_model: str
+    chat_model: str | None
+    fusion: Literal["rrf"]
+    prefetch_limit: int
+    k_values: list[int]
+    collection: str
+
+
+class RunInputs(BaseModel):
+    golden_sha256: str
+    corpus_sha256: dict[str, str]  # filename -> sha256
+
+
+class MetricSet(BaseModel):
+    n: int  # answerable items averaged
+    hit: dict[int, float]
+    precision: dict[int, float]
+    recall: dict[int, float]
+    ndcg: dict[int, float]
+    mrr: float
+
+
+class AnswerSummary(BaseModel):
+    correct_refusal_rate: float | None  # declined, over items that should be declined
+    false_refusal_rate: float | None  # declined, over answerable items
+    cite_match_rate: float | None  # cites must_cite, over answered answerable items
+
+
+class Summary(BaseModel):
+    overall: MetricSet
+    by_category: dict[str, MetricSet]
+    acl_leaks: int
+    stale_hits: int
+    answers: AnswerSummary | None
+
+
+class RetrievedRow(BaseModel):
+    doc_id: str
+    version: str
+    clause_id: str
+    page_start: int
+    score: float
+    relevance: int
+    text: str
+
+
+class ExpectedPassage(BaseModel):
+    doc_id: str
+    version: str
+    quote: str
+    relevance: int
+    clause_ids: list[str]  # clauses whose chunks the quote overlaps
+
+
+class ItemMetrics(BaseModel):
+    hit: dict[int, float]
+    precision: dict[int, float]
+    recall: dict[int, float]
+    ndcg: dict[int, float]
+    mrr: float
+
+
+class AnswerOutcome(BaseModel):
+    declined: bool
+    cited_doc_ids: list[str]
+    refusal_correct: bool
+    cites_ok: bool
+
+
+class ItemResult(BaseModel):
+    id: str
+    question: str
+    role: str
+    category: str
+    answerable: bool
+    expected: list[ExpectedPassage]
+    retrieved: list[RetrievedRow]
+    metrics: ItemMetrics | None  # None for unanswerable and permission_restricted items
+    acl_leaks: int
+    stale_hits: int
+    answer: AnswerOutcome | None
+    failed: bool
+
+
+class RunReport(BaseModel):
+    run_id: str
+    created_at: str
+    config: RunConfig
+    inputs: RunInputs
+    summary: Summary
+    items: list[ItemResult]
+
+
+class RunSummary(BaseModel):
+    """One row of the run list."""
+
+    run_id: str
+    created_at: str
+    n_items: int
+    hit_at_5: float
+    recall_at_5: float
+    mrr: float
+    ndcg_at_5: float
+    acl_leaks: int
+    has_answers: bool
+
+    @classmethod
+    def of(cls, report: RunReport) -> Self:
+        overall = report.summary.overall
+        return cls(
+            run_id=report.run_id,
+            created_at=report.created_at,
+            n_items=len(report.items),
+            hit_at_5=overall.hit.get(5, 0.0),
+            recall_at_5=overall.recall.get(5, 0.0),
+            mrr=overall.mrr,
+            ndcg_at_5=overall.ndcg.get(5, 0.0),
+            acl_leaks=report.summary.acl_leaks,
+            has_answers=report.summary.answers is not None,
+        )

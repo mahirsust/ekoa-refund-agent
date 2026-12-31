@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     # HS256 needs at least 32 bytes of key (RFC 7518 §3.2).
     jwt_secret: str = Field(min_length=32)
     jwt_ttl_minutes: int = 480
+    eval_reports_dir: Path = REPO_ROOT / "eval" / "reports"
 
 
 @lru_cache

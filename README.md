@@ -2,7 +2,7 @@
 
 The Enterprise Knowledge & Operations Agent (EKOA) answers refund-policy questions from company documents and turns refund requests into policy-checked, human-approved ERP actions.
 
-> **Status:** slice 1 is done: cited answers to policy questions, filtered by role, with Admin upload. See [Milestones](#milestones) for what comes next.
+> **Status:** slice 1 is done: cited answers to policy questions, filtered by role, with Admin upload. Slice 2 adds the evaluation: six policy PDFs, a 42-question golden set, retrieval metrics and an Admin Evaluation page. See [Milestones](#milestones) for what comes next.
 
 ## Stack
 
@@ -12,17 +12,17 @@ FastAPI · LangGraph · Qdrant · Postgres · Ollama (`bge-m3` embeddings) · MC
 
 The project is planned as eight milestones, each ending in something you can demo. Evaluation is in place from milestone 2, so every later change is measured.
 
-The work is built in vertical slices. Each slice delivers one feature end to end, so it touches several milestones at once. Slice 1 (cited answers with roles) is done.
+The work is built in vertical slices. Each slice delivers one feature end to end, so it touches several milestones at once. Slice 1 (cited answers with roles) and slice 2 (evaluation over a PDF corpus) are done.
 
 | # | Milestone | Planned scope | Status |
 |---|---|---|---|
 | 1 | Skeleton | `docker compose up` starts every service, with health checks and CI | Partly done. Compose runs Qdrant, and the API has `/api/health`. The other services and CI are still to come. |
-| 2 | RAG core and evaluation | Ingestion, hybrid retrieval, answers with citations, golden dataset v0, retrieval metrics | Partly done. Ingestion, hybrid retrieval (dense plus BM25, fused with RRF) and cited answers work. The golden dataset and metrics are not started; the first [seed cases](eval/datasets/seed-cases.md) are recorded. |
+| 2 | RAG core and evaluation | Ingestion, hybrid retrieval, answers with citations, golden dataset v0, retrieval metrics | Done. Ingestion of PDFs, hybrid retrieval (dense plus BM25, fused with RRF) and cited answers work. Golden dataset v0 (42 items, including the [seed cases](eval/datasets/seed-cases.md)) and retrieval metrics run with one command; see [Run the evaluation](#run-the-evaluation). Judged answer metrics come in milestone 4. |
 | 3 | Auth and permissions | JWT, role filters in Qdrant, an access-leak test in CI | Partly done. JWT login for four demo roles and role filters inside retrieval work, with tests. The leak test in CI is still to come. |
-| 4 | Retrieval quality | Reranker, generation metrics, ablation run | Not started. The [known limit](#known-limits) below belongs here. |
+| 4 | Retrieval quality | Reranker, generation metrics, ablation run | Not started, but the baseline is now measured: see [Run the evaluation](#run-the-evaluation). The [known limits](#known-limits) below belong here. |
 | 5 | Actions back end | Mock ERP, MCP server, policy engine with unit tests | Not started. Refund requests get a "not available yet" reply. |
 | 6 | Agent | LangGraph workflow, approval pause and resume, idempotency, audit log | Started. A LangGraph graph sends each message to a policy answer or the refund-request reply. Approvals, idempotency and the audit log are still to come. |
-| 7 | Frontend | React + TypeScript, built alongside milestones 2–6: Ask page first, then Approvals, Audit and Evaluation | Partly done. Login, the Ask page with clickable citations, and the Admin Documents page work. The Approvals, Audit and Evaluation pages are still to come. |
+| 7 | Frontend | React + TypeScript, built alongside milestones 2–6: Ask page first, then Approvals, Audit and Evaluation | Partly done. Login, the Ask page with clickable citations and page numbers, the Admin Documents page and the Admin Evaluation page work. The Approvals and Audit pages are still to come. |
 | 8 | Polish | README with architecture diagram and results, architecture decision records, recorded demo video | Not started. This README covers how to run slice 1. |
 
 ## Run slice 1
@@ -57,8 +57,10 @@ Each long-running command needs its own terminal.
 ```bash
 docker compose up -d qdrant
 
-# Index the sample refund policy (all roles can see it)
-uv run python -m app.rag.ingest data/sample_docs/refund-policy-v3.md
+# Index the six sample policy PDFs (each PDF says which roles may see it)
+uv run python -m app.rag.ingest --reset data/sample_docs/*.pdf
+# PowerShell does not expand the glob; use this instead:
+# uv run python -m app.rag.ingest --reset (Get-ChildItem data/sample_docs/*.pdf).FullName
 
 # API on http://127.0.0.1:8000
 uv run uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000
@@ -67,7 +69,15 @@ uv run uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000
 npm --prefix frontend run dev
 ```
 
-Open http://localhost:5173, sign in as **Admin**, and upload `data/sample_docs/finance-refund-controls.md` on the Documents page. Only Finance manager and Admin can see that document.
+`--reset` deletes the collection before indexing. **Upgrading from the Markdown corpus?** Re-run ingest with `--reset` so the old Markdown chunks are gone.
+
+Open http://localhost:5173 and sign in as **Admin**. On the Documents page you can upload a policy document: a PDF of up to 5 MB with a text layer (scanned PDFs are not supported yet). The PDF's document properties say what it is and who may see it: `Title`, plus `/EkoaDocId`, `/EkoaVersion`, `/EkoaEffectiveDate`, `/EkoaIsCurrent`, `/EkoaAllowedRoles` and `/EkoaDepartment`. A PDF without them is rejected with a message naming the missing ones. Try `data/sample_docs/returns-and-shipping-v1.pdf`.
+
+The sample PDFs are generated from [`backend/app/corpus/content.py`](backend/app/corpus/content.py), and the build is reproducible byte for byte. To regenerate them:
+
+```bash
+uv run python -m app.corpus.build
+```
 
 > **Demo login only.** Signing in means picking one of four fixed demo users (Employee, Support agent, Finance manager, Admin). There is no password. Don't expose this build beyond your own machine.
 
@@ -80,17 +90,21 @@ All timings are end to end, measured on a laptop on 2026-12-15 with `qwen2.5:3b-
 | Signed in as | Question | What you get | Time |
 |---|---|---|---|
 | Employee | Do I need a photo for a damaged item? | An answer citing §3.4 Evidence | 8.9 s (first question, model loading) |
-| Employee | What does clause §2.1 say? | An answer citing §2.1 | 5.6 s |
+| Employee | How long do I have to request a refund? | 30 days, citing §2.1 of Refund Policy v3, p. 1 | 4 s (measured 2026-12-31) |
 | Employee | What's our crypto refund policy? | "I couldn't find this in the documents you have access to." | 6.0 s |
 | Employee | Create a refund for order 1234 | "Refund actions aren't available yet…" | 0.8 s |
 | Employee | How large is the monthly write-off reserve? | The decline message: that answer is in a finance-only document | 4.4 s |
 | Finance manager | How large is the monthly write-off reserve? | $18,500, citing §1.1 of Finance Refund Controls | 5.7 s |
+| Admin | Open the Evaluation page | The latest evaluation run: headline numbers, results by category, and each failure with what was expected and what was retrieved | instant |
 
 If Ollama or Qdrant is not running, questions return "ollama is unavailable" or "qdrant is unavailable" instead of an answer.
 
 ### Known limits
 
-- **Everyday words can miss the policy's own terms.** For example, "What is the return policy of a product?" is declined, while "What is the refund policy for a product?" is answered. The policy talks about refunds and a refund window, not returns. The small local model is strict about this, and retrieval ranks the right clause too low. Retrieval-quality work in a later slice addresses this, measured against [`eval/datasets/seed-cases.md`](eval/datasets/seed-cases.md). Until then, phrase questions in the policy's terms.
+- **The small model declines questions it has the answer for.** In the baseline, 4 answerable questions were declined even though the clause that answers them was in the top 5 sources: `mh-001`, `id-001`, `su-001` and `su-006` in [`golden.jsonl`](eval/datasets/golden.jsonl). For example, "Is the refund window 14 days?" (`su-001`) is declined with §2.1 ranked first. Questions that test a claim seem hardest for it. Until milestone 4 addresses this, ask what the policy says rather than whether a claim is true.
+- **Everyday words can miss the policy's own terms.** "What is the return policy of a product?" (`pa-001`) is a retrieval miss: Refund Policy §2.1, the clause that answers it, is not in the top 5 (recall@5 33%), and only a partly relevant clause from Returns and Shipping is. The model then declines. "What is the refund policy for a product?" is answered. The policy talks about refunds and a refund window, not returns. Until milestone 4, phrase questions in the policy's terms.
+- **Clause numbers are shared across documents.** "What does clause §2.1 say?" now retrieves §2.1 of Returns and Shipping first, because several documents have a §2.1; the model then declines (`id-001`).
+- **One restricted question was answered.** As Employee, "Does store credit count toward refund approval levels?" (`pr-004`) got an answer from the Refund Policy instead of the decline message. Nothing leaked: the answer cites only documents an Employee may see. The golden item may need review, since the Refund Policy does mention store credit and approval limits.
 
 ### Tests
 
@@ -106,3 +120,41 @@ Tests never call a real model: they use a fake one (`LLM_PROVIDER=fake`).
 
 - **Answers fail with "qdrant is unavailable":** check that Docker is running and that `docker compose ps` lists the qdrant service as running. Indexed documents are kept in a Docker volume, so they survive a restart.
 - **The app reaches the wrong server on port 8000:** another program may be listening on `localhost:8000` over IPv6. The app's proxy targets `127.0.0.1` for this reason, so start uvicorn with `--host 127.0.0.1` as shown above.
+
+## Run the evaluation
+
+The evaluation measures how well retrieval finds the clauses that answer each question in the golden set, [`eval/datasets/golden.jsonl`](eval/datasets/golden.jsonl). It needs Qdrant and Ollama running, as above.
+
+```bash
+uv run python -m app.eval.run             # retrieval only
+uv run python -m app.eval.run --answers   # also asks the model each question; about 4 minutes on a laptop CPU
+```
+
+Each run rebuilds its own collection (`ekoa_chunks_eval`) from the six PDFs in `data/sample_docs/`, so it never touches the documents you indexed for the app. It writes a JSON report to `eval/reports/<run id>.json` with the configuration, the file hashes of the golden set and the PDFs, and every question's retrieved sources. It prints the headline numbers and the IDs of the failed questions. `--k 3,5,10` sets the cut-offs; `--golden` and `--corpus` point at other files.
+
+Without `--answers`, only retrieval is measured. With it, the run also checks whether the model declined the questions it should decline, and whether it cited the documents it should cite.
+
+Admins can browse every report on the Evaluation page.
+
+### Baseline
+
+Run `20261231T191517Z`, with `bge-m3` embeddings, `qwen2.5:3b-instruct` answers, hybrid retrieval fused with RRF, and 20 candidates per search.
+
+| Questions | Answerable | Hit@5 | Recall@5 | MRR | nDCG@5 |
+|---|---|---|---|---|---|
+| Single fact | 6 | 100% | 100% | 1.00 | 1.00 |
+| Multi-hop | 6 | 100% | 92% | 0.70 | 0.72 |
+| Exact identifier | 6 | 100% | 100% | 0.79 | 0.83 |
+| Paraphrase | 6 | 100% | 72% | 0.81 | 0.70 |
+| Superseded version | 6 | 100% | 100% | 0.92 | 0.91 |
+| Unanswerable | 0 of 6 | — | — | — | — |
+| Permission-restricted | 0 of 6 | — | — | — | — |
+| **All** | **30 of 42** | **100%** | **93%** | **0.84** | **0.83** |
+
+- **Access and versions:** 0 ACL leaks (no question retrieved a document its role may not see) and 0 stale hits (no retired version retrieved).
+- **Answers:** 92% of the questions that should be declined were declined (11 of 12), 17% of the answerable questions were wrongly declined (5 of 30), and 96% of answers cited the documents they should.
+- **Failures:** 6 questions failed: `mh-001`, `id-001`, `pa-001`, `pr-004`, `su-001` and `su-006`. For four of them (`mh-001`, `id-001`, `su-001`, `su-006`) the answering clause was in the top 5 and the model declined anyway. `pa-001` is a retrieval miss: hit@5 counts it because a partly relevant clause was found, but the clause that answers it was not. `pr-004` was answered when it should have been declined. See [Known limits](#known-limits).
+
+Retrieval is strong on this small corpus, apart from paraphrases (recall@5 72%); most failures are the model declining answers it was given. Results vary a little between runs: the model's answers are not fully repeatable, and equal scores can swap places in the ranking. An earlier run on the same documents had 8 failures (`su-004` and `su-005` were also declined) and a multi-hop MRR of 0.62.
+
+**Golden set status:** 42 items, 6 per category, 5 of them [from live use](eval/datasets/seed-cases.md). 0 of 42 have been reviewed by a person yet (`reviewed: false`), so treat the numbers as a first baseline, not a verdict.

@@ -1,0 +1,170 @@
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from qdrant_client import QdrantClient
+
+from app.agent.prompts import NOT_FOUND
+from app.eval.report import RunConfig, RunReport, RunSummary
+from app.eval.run import run_eval, write_report
+from app.llm.fake import FakeChat, FakeEmbedder
+from app.rag.qdrant_store import upsert_chunks
+from tests.fixtures.policies import (
+    FINANCE_ONLY,
+    LONG_CLAUSE,
+    MINI,
+    MINI_V2_SUPERSEDED,
+    chunks_of,
+    pdf,
+)
+
+pytestmark = pytest.mark.integration
+
+GOLDEN_MINI = Path(__file__).parent.parent / "fixtures" / "golden_mini.jsonl"
+NOW = datetime(2026, 12, 31, 12, 0, tzinfo=UTC)
+
+
+def _corpus(tmp_path: Path) -> list[Path]:
+    paths = []
+    for name, doc in (
+        ("mini.pdf", MINI),
+        ("finance.pdf", FINANCE_ONLY),
+        ("mini-v2.pdf", MINI_V2_SUPERSEDED),
+    ):
+        path = tmp_path / name
+        path.write_bytes(pdf(doc))
+        paths.append(path)
+    return paths
+
+
+def _config(collection: str, chat_model: str | None = None) -> RunConfig:
+    return RunConfig(
+        embed_model="fake",
+        chat_model=chat_model,
+        fusion="rrf",
+        prefetch_limit=20,
+        k_values=[3, 5, 10],
+        collection=collection,
+    )
+
+
+def _run(qdrant: QdrantClient, collection: str, tmp_path: Path, **kwargs: object) -> RunReport:
+    return run_eval(
+        qdrant,
+        collection,
+        FakeEmbedder(),
+        GOLDEN_MINI,
+        _corpus(tmp_path),
+        _config(collection),
+        now=NOW,
+        **kwargs,  # type: ignore[arg-type]
+    )
+
+
+def test_report_shape_and_known_values(
+    qdrant: QdrantClient, collection: str, tmp_path: Path
+) -> None:
+    report = _run(qdrant, collection, tmp_path)
+
+    assert report.run_id == "20261231T120000Z"
+    assert report.created_at == "2026-12-31T12:00:00+00:00"
+    assert len(report.items) == 5
+    assert report.summary.acl_leaks == 0
+    assert report.summary.stale_hits == 0
+    ident = next(i for i in report.items if i.category == "exact_identifier")  # "§3.4"
+    assert ident.retrieved[0].clause_id == "§3.4"
+    assert ident.retrieved[0].relevance == 2
+    assert ident.metrics is not None
+    assert ident.metrics.mrr == 1.0
+    assert ident.metrics.hit[5] == 1.0
+    assert ident.expected[0].clause_ids == ["§3.4"]
+    restricted = next(i for i in report.items if i.category == "permission_restricted")
+    assert restricted.metrics is None
+    assert all(r.doc_id != "finance-controls-test" for r in restricted.retrieved)
+    assert set(report.inputs.corpus_sha256) == {"mini.pdf", "finance.pdf", "mini-v2.pdf"}
+    assert len(report.inputs.golden_sha256) == 64
+    assert report.summary.answers is None
+    assert report.summary.overall.n == 3  # answerable items only
+    assert report.summary.by_category["unanswerable"].n == 0
+
+
+def test_answers_mode_with_fake_chat(qdrant: QdrantClient, collection: str, tmp_path: Path) -> None:
+    # Items in file order: single_fact, exact_identifier, paraphrase, unanswerable, restricted.
+    chat = FakeChat(
+        ["Thirty days [1].", "A photo [1].", "Only unactivated [1].", NOT_FOUND, NOT_FOUND]
+    )
+
+    report = _run(qdrant, collection, tmp_path, chat=chat)
+
+    answers = report.summary.answers
+    assert answers is not None
+    assert answers.correct_refusal_rate == 1.0
+    assert answers.false_refusal_rate == 0.0
+    assert answers.cite_match_rate == 1.0
+    assert all(i.answer is not None for i in report.items)
+    assert len(chat.calls) == 5
+
+
+def test_write_report_roundtrip(qdrant: QdrantClient, collection: str, tmp_path: Path) -> None:
+    report = _run(qdrant, collection, tmp_path)
+    reports = tmp_path / "reports"
+
+    path = write_report(report, reports)
+
+    assert path == reports / "20261231T120000Z.json"
+    assert RunReport.model_validate_json(path.read_text("utf-8")) == report
+    summary = RunSummary.of(report)
+    assert summary.run_id == report.run_id
+    assert summary.hit_at_5 == report.summary.overall.hit[5]
+    assert summary.has_answers is False
+
+
+def test_rerun_rebuilds_collection(qdrant: QdrantClient, collection: str, tmp_path: Path) -> None:
+    _run(qdrant, collection, tmp_path)
+    upsert_chunks(qdrant, collection, chunks_of(LONG_CLAUSE), FakeEmbedder())  # a stray doc
+
+    _run(qdrant, collection, tmp_path)
+
+    expected = (
+        len(chunks_of(MINI)) + len(chunks_of(FINANCE_ONLY)) + len(chunks_of(MINI_V2_SUPERSEDED))
+    )
+    assert qdrant.count(collection, exact=True).count == expected
+
+
+def test_cli_writes_report(
+    qdrant: QdrantClient,
+    collection: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from app.core.config import get_settings
+    from app.eval.run import main
+
+    _corpus(tmp_path)
+    reports = tmp_path / "reports"
+    settings = get_settings().model_copy(
+        update={"collection": collection, "eval_reports_dir": reports}
+    )
+    monkeypatch.setattr("app.core.config.get_settings", lambda: settings)
+    try:
+        code = main(["--golden", str(GOLDEN_MINI), "--corpus", str(tmp_path / "*.pdf")])
+    finally:
+        if qdrant.collection_exists(f"{collection}_eval"):
+            qdrant.delete_collection(f"{collection}_eval")
+
+    assert code == 0
+    (path,) = reports.glob("*.json")
+    report = RunReport.model_validate_json(path.read_text("utf-8"))
+    assert report.config.collection == f"{collection}_eval"
+    assert "ACL leaks 0" in capsys.readouterr().out
+
+
+def test_cli_rejects_k_without_5(capsys: pytest.CaptureFixture[str]) -> None:
+    from app.eval.run import main
+
+    with pytest.raises(SystemExit) as exc:
+        main(["--k", "3,10"])
+
+    assert exc.value.code == 2
+    assert "include 5" in capsys.readouterr().err

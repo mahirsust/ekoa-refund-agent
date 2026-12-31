@@ -19,6 +19,8 @@ class Citation(BaseModel):
     doc_title: str
     version: str
     section_path: list[str]
+    page_start: int
+    page_end: int
     text: str
 
 
@@ -79,6 +81,8 @@ def generate_answer(chat: ChatModel, question: str, chunks: list[RetrievedChunk]
             doc_title=chunks[n - 1].chunk.title,
             version=chunks[n - 1].chunk.version,
             section_path=chunks[n - 1].chunk.section_path,
+            page_start=chunks[n - 1].chunk.page_start,
+            page_end=chunks[n - 1].chunk.page_end,
             text=chunks[n - 1].chunk.text,
         )
         for n in cited

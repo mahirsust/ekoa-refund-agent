@@ -3,6 +3,7 @@ import { RequireAuth } from './auth/RequireAuth'
 import { AppHeader } from './components/AppHeader'
 import { AskPage } from './pages/AskPage'
 import { DocumentsPage } from './pages/DocumentsPage'
+import { EvaluationPage } from './pages/EvaluationPage'
 import { LoginPage } from './pages/LoginPage'
 
 function SignedInLayout() {
@@ -25,6 +26,14 @@ export function AppRoutes() {
           element={
             <RequireAuth roles={['admin']}>
               <DocumentsPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/evaluation"
+          element={
+            <RequireAuth roles={['admin']}>
+              <EvaluationPage />
             </RequireAuth>
           }
         />

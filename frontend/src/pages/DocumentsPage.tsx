@@ -63,12 +63,12 @@ export function DocumentsPage() {
 
       <div className="mt-6 rounded-md border border-dashed border-rule bg-panel p-4">
         <label htmlFor="upload" className="block text-sm font-semibold text-ink">
-          Upload a policy document (.md, up to 1 MB)
+          Upload a policy document (.pdf, up to 5 MB)
         </label>
         <input
           id="upload"
           type="file"
-          accept=".md,text/markdown"
+          accept=".pdf,application/pdf"
           disabled={uploading}
           onChange={onFile}
           className="mt-2 block text-sm text-muted file:mr-3 file:rounded-md file:border-0 file:bg-accent file:px-4 file:py-2 file:font-semibold file:text-white hover:file:bg-accent-deep"

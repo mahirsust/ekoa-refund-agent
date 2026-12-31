@@ -1,20 +1,18 @@
-from pathlib import Path
-
 import pytest
 
 from app.llm.fake import FakeChat
-from app.rag.chunking import chunk_document
+from app.rag.chunking import chunk_parsed
 from app.rag.generator import DECLINE_TEXT, generate_answer, parse_citations
+from app.rag.pdf_parser import parse_pdf
 from app.rag.retriever import RetrievedChunk
-
-MINI = (Path(__file__).parent.parent / "fixtures" / "mini_policy.md").read_text(encoding="utf-8")
+from tests.fixtures.policies import MINI, pdf
 
 pytestmark = pytest.mark.unit
 
 
 @pytest.fixture
 def chunks() -> list[RetrievedChunk]:
-    by_id = {c.clause_id: c for c in chunk_document(MINI)}
+    by_id = {c.clause_id: c for c in chunk_parsed(parse_pdf(pdf(MINI)))}
     order = ["§3.4", "§2.1", "§2.2"]
     return [RetrievedChunk(chunk=by_id[cid], score=1.0 - i / 10) for i, cid in enumerate(order)]
 
@@ -40,6 +38,10 @@ def test_answer_with_citations(chunks: list[RetrievedChunk]) -> None:
     assert citation.version == "v3"
     assert citation.chunk_id == chunks[0].chunk.chunk_id
     assert "photo" in citation.text
+    assert (citation.page_start, citation.page_end) == (
+        chunks[0].chunk.page_start,
+        chunks[0].chunk.page_end,
+    )
 
 
 def test_invalid_markers_removed_from_text(chunks: list[RetrievedChunk]) -> None:

@@ -10,7 +10,8 @@ from app.core.users import User
 from app.rag.ingest import IngestResult
 from app.rag.qdrant_store import DocumentSummary, list_documents
 
-MAX_UPLOAD_BYTES = 1024 * 1024
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+NOT_PDF = "Only PDF files can be uploaded"
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -23,19 +24,16 @@ def upload_document(
     _: Admin,
     ingest: Annotated[Ingest, Depends(get_ingest)],
 ) -> IngestResult:
-    if not (file.filename or "").lower().endswith(".md"):
-        raise HTTPException(
-            status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Only .md files can be uploaded"
-        )
+    # Order: name, size, then content, so nothing is parsed before the cheap checks pass.
+    if not (file.filename or "").lower().endswith(".pdf"):
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail=NOT_PDF)
     data = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail="File is larger than 1 MB")
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail="File is larger than 5 MB")
+    if not data.startswith(b"%PDF-"):
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail=NOT_PDF)
     try:
-        markdown = data.decode("utf-8")
-    except UnicodeDecodeError:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="File is not UTF-8 text") from None
-    try:
-        return ingest(markdown)
+        return ingest(data)
     except ValueError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 

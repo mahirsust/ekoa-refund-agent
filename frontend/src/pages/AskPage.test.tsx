@@ -24,6 +24,8 @@ describe('AskPage', () => {
     const sources = screen.getByRole('list', { name: 'Sources' })
     expect(within(sources).getByText('§3.4')).toBeInTheDocument()
     expect(within(sources).getByText('§2.1')).toBeInTheDocument()
+    expect(within(sources).getByText('Refund Policy v3 · p. 1')).toBeInTheDocument()
+    expect(within(sources).getByText('Refund Policy v3 · pp. 1–2')).toBeInTheDocument()
   })
 
   it('sends the question with the session token', async () => {

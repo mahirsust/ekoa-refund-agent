@@ -12,13 +12,13 @@ describe('api client', () => {
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue(Response.json({ doc_id: 'd', version: 'v1', chunks_indexed: 1 }))
 
-    await uploadDocument(new File(['x'], 'policy.md', { type: 'text/markdown' }))
+    await uploadDocument(new File(['%PDF-1.4'], 'policy.pdf', { type: 'application/pdf' }))
 
     const [url, init = {}] = fetchSpy.mock.calls[0]
     expect(String(url)).toMatch(/\/api\/documents$/)
     expect(init.method).toBe('POST')
     const part = (init.body as FormData).get('file') as File
-    expect(part.name).toBe('policy.md')
+    expect(part.name).toBe('policy.pdf')
   })
 
   it('401 clears the session and throws UnauthorizedError', async () => {

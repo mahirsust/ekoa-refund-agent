@@ -38,3 +38,9 @@ def test_public_allowlist_exists() -> None:
     paths = {r.path for r in _api_routes()}
 
     assert paths >= PUBLIC
+
+
+def test_eval_routes_are_protected() -> None:
+    paths = {r.path for r in _api_routes()}
+
+    assert {"/api/eval/runs", "/api/eval/runs/{run_id}"} <= paths - PUBLIC

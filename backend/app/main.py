@@ -2,6 +2,7 @@ from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from app.api import auth, chat, documents
+from app.api import eval as eval_routes
 from app.api.deps import init_app_state
 from app.core.config import get_settings
 from app.core.errors import UpstreamUnavailable
@@ -26,5 +27,6 @@ def create_app() -> FastAPI:
     api.include_router(auth.router)
     api.include_router(chat.router)
     api.include_router(documents.router)
+    api.include_router(eval_routes.router)
     app.include_router(api)
     return app

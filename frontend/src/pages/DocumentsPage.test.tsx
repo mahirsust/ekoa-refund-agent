@@ -7,7 +7,7 @@ import { financeDoc, policyDoc } from '../test/handlers'
 import { renderWithSession } from '../test/renderWithSession'
 import { server } from '../test/setup'
 
-const mdFile = () => new File(['---\ndoc_id: x\n---\n'], 'finance.md', { type: 'text/markdown' })
+const pdfFile = () => new File(['%PDF-1.4'], 'finance.pdf', { type: 'application/pdf' })
 
 describe('DocumentsPage', () => {
   it('lists documents with version, status, roles and chunks', async () => {
@@ -18,6 +18,13 @@ describe('DocumentsPage', () => {
     expect(row).toHaveTextContent('v3')
     expect(row).toHaveTextContent('Current')
     expect(row).toHaveTextContent('15')
+  })
+
+  it('the file picker takes PDFs up to 5 MB', async () => {
+    renderWithSession(<AppRoutes />, { role: 'admin', route: '/documents' })
+
+    const input = await screen.findByLabelText('Upload a policy document (.pdf, up to 5 MB)')
+    expect(input).toHaveAttribute('accept', '.pdf,application/pdf')
   })
 
   it('admin uploads a document', async () => {
@@ -41,7 +48,7 @@ describe('DocumentsPage', () => {
     renderWithSession(<AppRoutes />, { role: 'admin', route: '/documents' })
     await screen.findByRole('row', { name: /Refund Policy/ })
 
-    await userEvent.setup().upload(screen.getByLabelText(/upload a policy document/i), mdFile())
+    await userEvent.setup().upload(screen.getByLabelText(/upload a policy document/i), pdfFile())
 
     expect(await screen.findByText(/Indexed 9 chunks/)).toBeInTheDocument()
     expect(await screen.findByRole('row', { name: /Finance Refund Controls/ })).toBeInTheDocument()
@@ -50,13 +57,13 @@ describe('DocumentsPage', () => {
   it('upload error shown', async () => {
     server.use(
       http.post('*/api/documents', () =>
-        HttpResponse.json({ detail: 'missing front matter' }, { status: 400 }),
+        HttpResponse.json({ detail: 'missing PDF properties: EkoaDocId' }, { status: 400 }),
       ),
     )
     renderWithSession(<AppRoutes />, { role: 'admin', route: '/documents' })
 
-    await userEvent.setup().upload(screen.getByLabelText(/upload a policy document/i), mdFile())
+    await userEvent.setup().upload(screen.getByLabelText(/upload a policy document/i), pdfFile())
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('missing front matter')
+    expect(await screen.findByRole('alert')).toHaveTextContent('missing PDF properties: EkoaDocId')
   })
 })

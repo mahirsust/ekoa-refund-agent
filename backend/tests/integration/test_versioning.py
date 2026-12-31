@@ -7,11 +7,12 @@ from qdrant_client import QdrantClient
 from app.core.config import get_settings
 from app.llm.fake import FakeEmbedder
 from app.main import create_app
-from app.rag.ingest import ingest_markdown
+from app.rag.ingest import ingest_pdf
+from app.rag.ingest import main as ingest_main
 from app.rag.retriever import hybrid_search
+from tests.fixtures.policies import FINANCE_ONLY, MINI, pdf, with_meta
 
-MINI = (Path(__file__).parent.parent / "fixtures" / "mini_policy.md").read_text(encoding="utf-8")
-MINI_V2 = MINI.replace("version: v3", "version: v2")
+MINI_V2 = with_meta(MINI, version="v2")
 
 pytestmark = pytest.mark.integration
 
@@ -30,9 +31,9 @@ def _list_documents(collection: str) -> list[dict[str, object]]:
 
 def test_new_version_retires_old(qdrant: QdrantClient, collection: str) -> None:
     embedder = FakeEmbedder()
-    ingest_markdown(qdrant, collection, embedder, MINI_V2)
+    ingest_pdf(qdrant, collection, embedder, pdf(MINI_V2))
 
-    ingest_markdown(qdrant, collection, embedder, MINI)
+    ingest_pdf(qdrant, collection, embedder, pdf(MINI))
 
     results = hybrid_search(qdrant, collection, embedder, "photo of the damage", "employee")
     assert results
@@ -46,11 +47,9 @@ def test_new_version_retires_old(qdrant: QdrantClient, collection: str) -> None:
 
 def test_noncurrent_upload_does_not_retire(qdrant: QdrantClient, collection: str) -> None:
     embedder = FakeEmbedder()
-    ingest_markdown(qdrant, collection, embedder, MINI)
+    ingest_pdf(qdrant, collection, embedder, pdf(MINI))
 
-    ingest_markdown(
-        qdrant, collection, embedder, MINI_V2.replace("is_current: true", "is_current: false")
-    )
+    ingest_pdf(qdrant, collection, embedder, pdf(with_meta(MINI, version="v2", is_current=False)))
 
     docs = {(d["doc_id"], d["version"]): d for d in _list_documents(collection)}
     assert docs[("refund-policy", "v3")]["is_current"] is True
@@ -61,15 +60,13 @@ def test_reupload_same_version_drops_removed_clause(qdrant: QdrantClient, collec
     """Re-uploading a version replaces it: a clause cut from the file must stop being
     searchable, or it would keep answering with its old allowed_roles."""
     embedder = FakeEmbedder()
-    ingest_markdown(qdrant, collection, embedder, MINI)
-    without_22 = MINI.replace(
-        "### §2.2 Opened software\nOpened software is not refundable unless the licence key "
-        "was never activated. Unactivated keys are refunded in full.\n\n",
-        "",
-    )
-    assert "§2.2" not in without_22
+    ingest_pdf(qdrant, collection, embedder, pdf(MINI))
+    without_22 = MINI.model_copy(deep=True)
+    window = without_22.sections[0]
+    window.clauses = [c for c in window.clauses if c.number != "§2.2"]
+    assert [c.number for s in without_22.sections for c in s.clauses] == ["§2.1", "§3.4"]
 
-    result = ingest_markdown(qdrant, collection, embedder, without_22)
+    result = ingest_pdf(qdrant, collection, embedder, pdf(without_22))
 
     results = hybrid_search(qdrant, collection, embedder, "opened software licence key", "employee")
     assert all(r.chunk.clause_id != "§2.2" for r in results)
@@ -79,3 +76,42 @@ def test_reupload_same_version_drops_removed_clause(qdrant: QdrantClient, collec
 
 def test_list_empty_collection(collection: str) -> None:
     assert _list_documents(collection) == []
+
+
+def test_cli_reset_drops_collection(
+    qdrant: QdrantClient, collection: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """`ingest --reset` drops the collection first: the way out for a collection built
+    by the Markdown-era ingester, whose chunks have no page numbers."""
+    embedder = FakeEmbedder()
+    ingest_pdf(qdrant, collection, embedder, pdf(FINANCE_ONLY))
+    path = tmp_path / "mini.pdf"
+    path.write_bytes(pdf(MINI))
+    settings = get_settings().model_copy(update={"collection": collection})
+    monkeypatch.setattr("app.core.config.get_settings", lambda: settings)
+
+    assert ingest_main(["--reset", str(path)]) == 0
+
+    points, _ = qdrant.scroll(collection, limit=20, with_payload=True)
+    assert {p.payload["doc_id"] for p in points if p.payload} == {"refund-policy"}
+    assert len(points) == 3
+
+
+def test_cli_reports_bad_file_and_exits_1(
+    collection: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    bad = tmp_path / "bad.pdf"
+    bad.write_bytes(b"## not a pdf")
+    good = tmp_path / "mini.pdf"
+    good.write_bytes(pdf(MINI))
+    settings = get_settings().model_copy(update={"collection": collection})
+    monkeypatch.setattr("app.core.config.get_settings", lambda: settings)
+
+    assert ingest_main([str(bad), str(good)]) == 1
+
+    out = capsys.readouterr()
+    assert f"{bad}: File is not a PDF" in out.err
+    assert "Indexed 3 chunks" in out.out

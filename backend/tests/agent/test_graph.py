@@ -1,19 +1,16 @@
-from pathlib import Path
 from typing import Any
 
 from app.agent.graph import build_graph, run_agent
 from app.agent.nodes import ACTION_TEXT
 from app.llm.fake import FakeChat
-from app.rag.chunking import chunk_document
 from app.rag.generator import DECLINE_TEXT
 from app.rag.retriever import RetrievedChunk
-
-MINI = (Path(__file__).parent.parent / "fixtures" / "mini_policy.md").read_text(encoding="utf-8")
+from tests.fixtures.policies import MINI, chunks_of
 
 
 class StubRetrieve:
     def __init__(self) -> None:
-        evidence = next(c for c in chunk_document(MINI) if c.clause_id == "§3.4")
+        evidence = next(c for c in chunks_of(MINI) if c.clause_id == "§3.4")
         self.result = [RetrievedChunk(chunk=evidence, score=1.0)]
         self.calls: list[tuple[str, str]] = []
 

@@ -7,7 +7,7 @@ from app.core.roles import Role
 
 
 class DocumentMeta(BaseModel):
-    """YAML front matter of a policy document."""
+    """Metadata of a policy document (read from its PDF properties)."""
 
     doc_id: str
     title: str
@@ -20,7 +20,7 @@ class DocumentMeta(BaseModel):
     @field_validator("effective_date", mode="before")
     @classmethod
     def _date_to_str(cls, value: object) -> object:
-        # YAML parses 2026-09-01 as a date; keep the ISO string.
+        # Accept a date object as well as the ISO string; store the string.
         return value.isoformat() if isinstance(value, dt.date) else value
 
 
@@ -37,6 +37,8 @@ class Chunk(BaseModel):
     clause_id: str
     char_start: int
     char_end: int
+    page_start: int
+    page_end: int
     chunk_type: Literal["text", "table", "list"]
     parent_id: str | None
     header: str

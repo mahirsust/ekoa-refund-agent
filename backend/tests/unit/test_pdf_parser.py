@@ -1,5 +1,7 @@
 import io
 
+import pdfplumber
+import pdfplumber.page
 import pytest
 from pypdf import PdfReader, PdfWriter
 
@@ -86,6 +88,20 @@ def test_missing_properties_named() -> None:
     data = render_pdf(MINI, properties={"/EkoaDocId": None, "/EkoaAllowedRoles": None})
 
     with pytest.raises(PdfError, match="EkoaDocId.*EkoaAllowedRoles"):
+        parse_pdf(data)
+
+
+def test_properties_checked_before_layout(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A real-world PDF without our properties must be rejected by name, without laying
+    # out its pages first (slow on long files, and pages pdfminer can't lay out would
+    # otherwise turn the answer into "not a readable PDF").
+    def broken_layout(*args: object, **kwargs: object) -> object:
+        raise RuntimeError("layout failed")
+
+    monkeypatch.setattr(pdfplumber.page.Page, "extract_text_lines", broken_layout)
+    data = render_pdf(MINI, properties={"/EkoaDocId": None})
+
+    with pytest.raises(PdfError, match="missing PDF properties: EkoaDocId"):
         parse_pdf(data)
 
 

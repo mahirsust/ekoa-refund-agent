@@ -81,19 +81,22 @@ def _is_encryption_error(exc: BaseException) -> bool:
     return False
 
 
-def _read(data: bytes) -> tuple[dict[str, Any], list[tuple[float, list[dict[str, Any]]]]]:
+def _read(data: bytes) -> tuple[DocumentMeta, list[tuple[float, list[dict[str, Any]]]]]:
     try:
         with pdfplumber.open(io.BytesIO(data)) as pdf:
-            info = dict(pdf.metadata)
+            # Properties first: a PDF without them is rejected before any page is laid out.
+            meta = _meta(dict(pdf.metadata))
             pages = [
                 (float(page.height), page.extract_text_lines(return_chars=True))
                 for page in pdf.pages
             ]
+    except PdfError:
+        raise
     except Exception as exc:  # pdfminer raises many unrelated types for broken files
         if _is_encryption_error(exc):
             raise PdfError("PDF is encrypted") from exc
         raise PdfError("File is not a readable PDF") from exc
-    return info, pages
+    return meta, pages
 
 
 def _meta(info: dict[str, Any]) -> DocumentMeta:
@@ -134,8 +137,7 @@ def _heading(line: dict[str, Any]) -> tuple[Literal["section", "clause"], str, s
 def parse_pdf(data: bytes) -> ParsedDocument:
     if not data.startswith(b"%PDF-"):
         raise PdfError("File is not a PDF")
-    info, pages = _read(data)
-    meta = _meta(info)
+    meta, pages = _read(data)
 
     parts: list[str] = []
     pos = 0

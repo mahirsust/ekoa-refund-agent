@@ -43,7 +43,7 @@ export function login(username: Role): Promise<LoginResponse> {
 
 export function uploadDocument(file: File): Promise<IngestResult> {
   const form = new FormData()
-  // Name the part explicitly: the backend accepts only `.md` filenames.
+  // Name the part explicitly: the backend accepts only `.pdf` filenames.
   form.append('file', file, file.name)
   return apiFetch<IngestResult>('/api/documents', { method: 'POST', body: form })
 }

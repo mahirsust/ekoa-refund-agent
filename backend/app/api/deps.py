@@ -11,7 +11,7 @@ from app.agent.graph import AgentGraph, build_graph
 from app.core.config import Settings, get_settings
 from app.llm.base import Embedder
 from app.llm.factory import get_chat, get_embedder
-from app.rag.ingest import IngestResult, ingest_markdown
+from app.rag.ingest import IngestResult, ingest_pdf
 from app.rag.retriever import RetrievedChunk, hybrid_search
 
 
@@ -42,7 +42,7 @@ def get_app_embedder(request: Request) -> Embedder:
     return embedder
 
 
-Ingest = Callable[[str], IngestResult]
+Ingest = Callable[[bytes], IngestResult]
 
 
 def get_ingest(
@@ -50,9 +50,9 @@ def get_ingest(
     embedder: Annotated[Embedder, Depends(get_app_embedder)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> Ingest:
-    """Markdown → indexed chunks in the app's collection."""
+    """PDF bytes → indexed chunks in the app's collection."""
 
-    def ingest(markdown: str) -> IngestResult:
-        return ingest_markdown(qdrant, settings.collection, embedder, markdown)
+    def ingest(data: bytes) -> IngestResult:
+        return ingest_pdf(qdrant, settings.collection, embedder, data)
 
     return ingest

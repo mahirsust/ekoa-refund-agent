@@ -2,7 +2,9 @@
 
 from app.corpus.model import PolicyClause, PolicyDoc, PolicySection
 from app.corpus.writer import render_pdf
-from app.rag.models import DocumentMeta
+from app.rag.chunking import chunk_parsed
+from app.rag.models import Chunk, DocumentMeta
+from app.rag.pdf_parser import parse_pdf
 
 ALL_ROLES = ["employee", "support_agent", "finance_manager", "admin"]
 
@@ -141,3 +143,12 @@ def pdf(doc: PolicyDoc) -> bytes:
     if id(doc) not in _rendered:
         _rendered[id(doc)] = render_pdf(doc)
     return _rendered[id(doc)]
+
+
+def chunks_of(doc: PolicyDoc) -> list[Chunk]:
+    return chunk_parsed(parse_pdf(pdf(doc)))
+
+
+def with_meta(doc: PolicyDoc, **updates: object) -> PolicyDoc:
+    """A copy of `doc` with some metadata changed (e.g. version="v2")."""
+    return doc.model_copy(update={"meta": doc.meta.model_copy(update=updates)})

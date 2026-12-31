@@ -1,15 +1,11 @@
-from pathlib import Path
-
 import pytest
 from qdrant_client import QdrantClient
 
 from app.llm.fake import FakeEmbedder
-from app.rag.chunking import chunk_document
-from app.rag.ingest import ingest_markdown
+from app.rag.ingest import ingest_pdf
 from app.rag.models import Chunk
 from app.rag.qdrant_store import ensure_collection
-
-MINI = (Path(__file__).parent.parent / "fixtures" / "mini_policy.md").read_text(encoding="utf-8")
+from tests.fixtures.policies import LONG_CLAUSE, MINI, chunks_of, pdf
 
 pytestmark = pytest.mark.integration
 
@@ -29,19 +25,28 @@ def test_ensure_collection_idempotent(qdrant: QdrantClient, collection: str) -> 
 def test_reingest_is_idempotent(qdrant: QdrantClient, collection: str) -> None:
     embedder = FakeEmbedder()
 
-    first = ingest_markdown(qdrant, collection, embedder, MINI)
-    ingest_markdown(qdrant, collection, embedder, MINI)
+    first = ingest_pdf(qdrant, collection, embedder, pdf(MINI))
+    ingest_pdf(qdrant, collection, embedder, pdf(MINI))
 
     assert (first.doc_id, first.version, first.chunks_indexed) == ("refund-policy", "v3", 3)
     assert qdrant.count(collection, exact=True).count == 3
 
 
 def test_payload_roundtrip(qdrant: QdrantClient, collection: str) -> None:
-    ingest_markdown(qdrant, collection, FakeEmbedder(), MINI)
-    expected = {c.chunk_id: c for c in chunk_document(MINI)}
+    ingest_pdf(qdrant, collection, FakeEmbedder(), pdf(MINI))
+    expected = {c.chunk_id: c for c in chunks_of(MINI)}
 
     points, _ = qdrant.scroll(collection, limit=10, with_payload=True)
 
     assert len(points) == 3
     for p in points:
         assert Chunk.model_validate(p.payload) == expected[str(p.id)]
+
+
+def test_pages_survive_payload(qdrant: QdrantClient, collection: str) -> None:
+    ingest_pdf(qdrant, collection, FakeEmbedder(), pdf(LONG_CLAUSE))
+
+    (point,), _ = qdrant.scroll(collection, limit=10, with_payload=True)
+
+    assert point.payload is not None
+    assert (point.payload["page_start"], point.payload["page_end"]) == (1, 2)

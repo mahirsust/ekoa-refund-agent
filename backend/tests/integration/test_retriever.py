@@ -1,13 +1,10 @@
-from pathlib import Path
-
 import pytest
 from qdrant_client import QdrantClient
 
 from app.llm.fake import FakeEmbedder
-from app.rag.ingest import ingest_markdown
+from app.rag.ingest import ingest_pdf
 from app.rag.retriever import hybrid_search
-
-FIXTURES = Path(__file__).parent.parent / "fixtures"
+from tests.fixtures.policies import FINANCE_ONLY, MINI, MINI_V2_SUPERSEDED, pdf
 
 pytestmark = pytest.mark.integration
 
@@ -17,8 +14,8 @@ def indexed(qdrant: QdrantClient, collection: str) -> str:
     """Index all three fixtures. FakeEmbedder makes dense vectors random, so BM25 carries
     the signal in these tests."""
     embedder = FakeEmbedder()
-    for name in ("mini_policy.md", "finance_only.md", "mini_policy_v2_superseded.md"):
-        ingest_markdown(qdrant, collection, embedder, (FIXTURES / name).read_text("utf-8"))
+    for doc in (MINI, FINANCE_ONLY, MINI_V2_SUPERSEDED):
+        ingest_pdf(qdrant, collection, embedder, pdf(doc))
     return collection
 
 

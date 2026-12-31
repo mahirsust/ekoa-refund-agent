@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -9,15 +7,13 @@ from app.api.deps import get_agent
 from app.core.errors import UpstreamUnavailable
 from app.llm.fake import FakeChat
 from app.main import create_app
-from app.rag.chunking import chunk_document
 from app.rag.retriever import RetrievedChunk
-
-MINI = (Path(__file__).parent.parent / "fixtures" / "mini_policy.md").read_text(encoding="utf-8")
+from tests.fixtures.policies import MINI, chunks_of
 
 
 class StubRetrieve:
     def __init__(self, error: Exception | None = None) -> None:
-        evidence = next(c for c in chunk_document(MINI) if c.clause_id == "§3.4")
+        evidence = next(c for c in chunks_of(MINI) if c.clause_id == "§3.4")
         self.result = [RetrievedChunk(chunk=evidence, score=1.0)]
         self.error = error
         self.calls: list[tuple[str, str]] = []

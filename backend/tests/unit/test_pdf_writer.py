@@ -83,3 +83,11 @@ def test_special_characters_survive() -> None:
     with pdfplumber.open(io.BytesIO(render_pdf(DOC))) as pdf:
         text = pdf.pages[0].extract_text()
     assert "a photo & a <note>." in text
+
+
+def test_subtitle_reads_cleanly() -> None:
+    with pdfplumber.open(io.BytesIO(render_pdf(DOC))) as pdf:
+        text = pdf.pages[0].extract_text()
+
+    assert "Version v3 · Effective 2026-09-01" in text
+    assert "Â" not in text

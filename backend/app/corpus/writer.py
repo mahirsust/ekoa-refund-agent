@@ -3,7 +3,7 @@
 Layout contract (see the slice 2 plan): A4, 56 pt margins; running header and footer in
 Helvetica 8 pt outside the body area; section headings Helvetica-Bold 14 pt, clause
 headings Helvetica-Bold 11 pt, body Helvetica 10 pt (leading 13, 10 pt after each
-paragraph). Document metadata is written as custom `/Ekoaâ€¦` info-dictionary keys.
+paragraph). Document metadata is written as custom `/Ekoa…` info-dictionary keys.
 
 reportlab's invariant mode fixes the creation date and file ID, so the same input always
 gives the same bytes; reportlab cannot write custom info keys, so pypdf adds them.
@@ -87,7 +87,7 @@ def _layout(meta: DocumentMeta, blocks: list[Block]) -> bytes:
     story: list[Flowable] = [
         Paragraph(escape(meta.title), _STYLES["title"]),
         Paragraph(
-            escape(f"Version {meta.version} Â· Effective {meta.effective_date}"),
+            escape(f"Version {meta.version} · Effective {meta.effective_date}"),
             _STYLES["subtitle"],
         ),
     ]

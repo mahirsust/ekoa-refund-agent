@@ -1,6 +1,6 @@
 {
-  "run_id": "20261231T185243Z",
-  "created_at": "2026-12-31T18:52:43.871104+00:00",
+  "run_id": "20261231T191517Z",
+  "created_at": "2026-12-31T19:15:17.648997+00:00",
   "config": {
     "embed_model": "bge-m3",
     "chat_model": "qwen2.5:3b-instruct",
@@ -16,12 +16,12 @@
   "inputs": {
     "golden_sha256": "d0bc01aa703ca3c176a04076e4f1157b007a44cf9ff4a6892a8b0734f5eab535",
     "corpus_sha256": {
-      "finance-refund-controls-v1.pdf": "e0cc49908a03e8f3cdf6a6ecffb03d119a4931b0fe3c1011f272ba87ff8f6d9a",
-      "refund-approval-matrix-v1.pdf": "645b673b8edff2f51df3cefaf8d04e9f4cd9458dd5deaf514c2d1e95cc699339",
-      "refund-policy-v2.pdf": "6f03e1b13c0778970b542b8286ab21fa816afd8deccbb53292fa809ebf6f5e37",
-      "refund-policy-v3.pdf": "dd44f7644e856f3abab0d3cf0e5c13b86fcd356ff977d4c460444b1c797dad7b",
-      "returns-and-shipping-v1.pdf": "b35b0936f709b0d2a39c84a63d3db6e843ae47c06224d70b31d30800f3c70c1b",
-      "support-refund-procedures-v1.pdf": "da9c050d81efb3b94f54e4e67ea6792b150636db9a70566b36766b5804dc749b"
+      "finance-refund-controls-v1.pdf": "b050bbbf15989b40f6b51250143ee68220ae459f029a20de896a6b6a3083c408",
+      "refund-approval-matrix-v1.pdf": "ec04cb023a5f378dad24737fd8d9ba7cdd72287c0171bb14e2630d78e3b78339",
+      "refund-policy-v2.pdf": "796af6bfb64ffc2e9de1139c5945bed2a7066c098891c28fc15690f4a93dd072",
+      "refund-policy-v3.pdf": "049f808b10d30d5748ce9c22a7a59d37d69a831d159c7093043ff68cef6d0cd7",
+      "returns-and-shipping-v1.pdf": "530414931f93fafe4570ccb377c64353ec462cfecc91f8281832c633f4afaba9",
+      "support-refund-procedures-v1.pdf": "b8f1865233ddafc3e6ab06662522e2da7ba34ec073da4ee55fb522b3312b5665"
     }
   },
   "summary": {
@@ -43,11 +43,11 @@
         "10": 0.9888888888888889
       },
       "ndcg": {
-        "3": 0.7741374072213324,
-        "5": 0.8226371776626228,
-        "10": 0.8416322762936223
+        "3": 0.7816805534056963,
+        "5": 0.8301803238469867,
+        "10": 0.8491754224779862
       },
-      "mrr": 0.8261111111111111
+      "mrr": 0.8427777777777778
     },
     "by_category": {
       "single_fact": {
@@ -92,11 +92,11 @@
           "10": 1.0
         },
         "ndcg": {
-          "3": 0.5341301635083394,
-          "5": 0.6803428659248242,
-          "10": 0.7167441053945182
+          "3": 0.5718458944301589,
+          "5": 0.7180585968466436,
+          "10": 0.7544598363163376
         },
-        "mrr": 0.6166666666666667
+        "mrr": 0.7000000000000001
       },
       "exact_identifier": {
         "n": 6,
@@ -191,8 +191,8 @@
     "stale_hits": 0,
     "answers": {
       "correct_refusal_rate": 0.9166666666666666,
-      "false_refusal_rate": 0.23333333333333334,
-      "cite_match_rate": 0.9130434782608695
+      "false_refusal_rate": 0.16666666666666666,
+      "cite_match_rate": 0.96
     }
   },
   "items": [
@@ -233,15 +233,6 @@
           "text": "When a refund needs finance approval, the support agent submits it with the order details and the policy checks. The customer is told the request is under review and receives an answer within 2 business days."
         },
         {
-          "doc_id": "returns-and-shipping",
-          "version": "v1",
-          "clause_id": "§1.1",
-          "page_start": 1,
-          "score": 0.4761905,
-          "relevance": 0,
-          "text": "To return a product, the customer starts a return from the order page and chooses the items being returned. Starting a return does not by itself approve a refund; refunds follow the Refund Policy."
-        },
-        {
           "doc_id": "refund-policy",
           "version": "v3",
           "clause_id": "§2.4",
@@ -249,6 +240,15 @@
           "score": 0.4761905,
           "relevance": 0,
           "text": "Refunds go back to the original payment method. Card refunds usually appear within 5 to 10 business days of approval. If the original card has expired, the customer receives store credit for the same amount."
+        },
+        {
+          "doc_id": "returns-and-shipping",
+          "version": "v1",
+          "clause_id": "§1.1",
+          "page_start": 1,
+          "score": 0.4761905,
+          "relevance": 0,
+          "text": "To return a product, the customer starts a return from the order page and chooses the items being returned. Starting a return does not by itself approve a refund; refunds follow the Refund Policy."
         },
         {
           "doc_id": "refund-policy",
@@ -953,15 +953,6 @@
           "text": "A finance manager may approve refunds of up to $5,000.00 per order, including refunds escalated by support agents."
         },
         {
-          "doc_id": "refund-policy",
-          "version": "v3",
-          "clause_id": "§5.1",
-          "page_start": 2,
-          "score": 0.5833334,
-          "relevance": 0,
-          "text": "A support agent may approve a refund of up to $500.00 on their own. A refund above $500.00 must be approved by a finance manager before it is issued."
-        },
-        {
           "doc_id": "refund-approval-matrix",
           "version": "v1",
           "clause_id": "§1.3",
@@ -969,6 +960,15 @@
           "score": 0.5833334,
           "relevance": 0,
           "text": "A refund above $5,000.00 requires approval by the Chief Financial Officer (CFO), after a finance manager has reviewed it."
+        },
+        {
+          "doc_id": "refund-policy",
+          "version": "v3",
+          "clause_id": "§5.1",
+          "page_start": 2,
+          "score": 0.5833334,
+          "relevance": 0,
+          "text": "A support agent may approve a refund of up to $500.00 on their own. A refund above $500.00 must be approved by a finance manager before it is issued."
         },
         {
           "doc_id": "refund-approval-matrix",
@@ -1097,15 +1097,6 @@
       ],
       "retrieved": [
         {
-          "doc_id": "refund-approval-matrix",
-          "version": "v1",
-          "clause_id": "§1.1",
-          "page_start": 1,
-          "score": 0.6666667,
-          "relevance": 0,
-          "text": "A support agent may approve refunds of up to $500.00 per order."
-        },
-        {
           "doc_id": "refund-policy",
           "version": "v3",
           "clause_id": "§5.1",
@@ -1113,6 +1104,15 @@
           "score": 0.6666667,
           "relevance": 2,
           "text": "A support agent may approve a refund of up to $500.00 on their own. A refund above $500.00 must be approved by a finance manager before it is issued."
+        },
+        {
+          "doc_id": "refund-approval-matrix",
+          "version": "v1",
+          "clause_id": "§1.1",
+          "page_start": 1,
+          "score": 0.6666667,
+          "relevance": 0,
+          "text": "A support agent may approve refunds of up to $500.00 per order."
         },
         {
           "doc_id": "refund-policy",
@@ -1204,11 +1204,11 @@
           "10": 1.0
         },
         "ndcg": {
-          "3": 0.38685280723454163,
-          "5": 0.6509209298071326,
-          "10": 0.6509209298071326
+          "3": 0.6131471927654584,
+          "5": 0.8772153153380493,
+          "10": 0.8772153153380493
         },
-        "mrr": 0.5
+        "mrr": 1.0
       },
       "acl_leaks": 0,
       "stale_hits": 0,
@@ -1528,7 +1528,6 @@
       "answer": {
         "declined": false,
         "cited_doc_ids": [
-          "refund-approval-matrix",
           "support-refund-procedures"
         ],
         "refusal_correct": true,
@@ -2642,15 +2641,6 @@
           "text": "Customers may request a refund within 30 days of the delivery date. A request made on day 31 or later is outside the refund window and is declined, unless §3 applies because the item arrived damaged and the damage was reported in time."
         },
         {
-          "doc_id": "refund-policy",
-          "version": "v3",
-          "clause_id": "§2.2",
-          "page_start": 1,
-          "score": 0.2777778,
-          "relevance": 0,
-          "text": "Every refund needs an order number from the Company's store. Receipts from other retailers are not accepted, and an order number that does not match the customer's account is treated as missing."
-        },
-        {
           "doc_id": "support-refund-procedures",
           "version": "v1",
           "clause_id": "§3.1",
@@ -2658,6 +2648,15 @@
           "score": 0.2777778,
           "relevance": 0,
           "text": "A refund above the support agent's approval limit is escalated with code ESC-FIN. The agent attaches the order details, the reason code and the policy checks, and does not promise the customer an outcome."
+        },
+        {
+          "doc_id": "refund-policy",
+          "version": "v3",
+          "clause_id": "§2.2",
+          "page_start": 1,
+          "score": 0.2777778,
+          "relevance": 0,
+          "text": "Every refund needs an order number from the Company's store. Receipts from other retailers are not accepted, and an order number that does not match the customer's account is treated as missing."
         },
         {
           "doc_id": "returns-and-shipping",
@@ -2724,7 +2723,6 @@
       "answer": {
         "declined": false,
         "cited_doc_ids": [
-          "refund-policy",
           "support-refund-procedures"
         ],
         "refusal_correct": true,
@@ -2960,20 +2958,20 @@
         {
           "doc_id": "returns-and-shipping",
           "version": "v1",
-          "clause_id": "§4.1",
-          "page_start": 1,
-          "score": 0.25,
-          "relevance": 0,
-          "text": "Returned products are inspected at the returns warehouse within 3 business days of arrival. The inspection result is recorded on the order before a refund is issued."
-        },
-        {
-          "doc_id": "returns-and-shipping",
-          "version": "v1",
           "clause_id": "§4.2",
           "page_start": 1,
           "score": 0.25,
           "relevance": 0,
           "text": "An exchange for a different size or colour is handled as a return followed by a new order. The new order is paid when it is placed, and the returned product is refunded after inspection."
+        },
+        {
+          "doc_id": "returns-and-shipping",
+          "version": "v1",
+          "clause_id": "§4.1",
+          "page_start": 1,
+          "score": 0.25,
+          "relevance": 0,
+          "text": "Returned products are inspected at the returns warehouse within 3 business days of arrival. The inspection result is recorded on the order before a refund is issued."
         },
         {
           "doc_id": "refund-policy",
@@ -3559,15 +3557,6 @@
           "text": "Return shipping is paid by the customer and deducted from the refund, unless the item arrived damaged or the Company sent the wrong item, in which case return shipping is free."
         },
         {
-          "doc_id": "refund-policy",
-          "version": "v3",
-          "clause_id": "§2.2",
-          "page_start": 1,
-          "score": 0.25,
-          "relevance": 0,
-          "text": "Every refund needs an order number from the Company's store. Receipts from other retailers are not accepted, and an order number that does not match the customer's account is treated as missing."
-        },
-        {
           "doc_id": "returns-and-shipping",
           "version": "v1",
           "clause_id": "§1.3",
@@ -3575,6 +3564,15 @@
           "score": 0.25,
           "relevance": 0,
           "text": "Gift cards, opened software with an activated licence key and items marked final sale cannot be returned. The order page does not offer a return label for them."
+        },
+        {
+          "doc_id": "refund-policy",
+          "version": "v3",
+          "clause_id": "§2.2",
+          "page_start": 1,
+          "score": 0.25,
+          "relevance": 0,
+          "text": "Every refund needs an order number from the Company's store. Receipts from other retailers are not accepted, and an order number that does not match the customer's account is treated as missing."
         },
         {
           "doc_id": "refund-policy",
@@ -4241,13 +4239,13 @@
           "text": "A refund may never exceed the amount paid for the item. Partial refunds are allowed when only part of an order is returned. Shipping charges are refunded only when the item arrived damaged or the Company sent the wrong item."
         },
         {
-          "doc_id": "refund-policy",
-          "version": "v3",
-          "clause_id": "§5.1",
-          "page_start": 2,
+          "doc_id": "refund-approval-matrix",
+          "version": "v1",
+          "clause_id": "§1.1",
+          "page_start": 1,
           "score": 0.33333334,
           "relevance": 0,
-          "text": "A support agent may approve a refund of up to $500.00 on their own. A refund above $500.00 must be approved by a finance manager before it is issued."
+          "text": "A support agent may approve refunds of up to $500.00 per order."
         },
         {
           "doc_id": "refund-policy",
@@ -4259,13 +4257,13 @@
           "text": "Refunds go back to the original payment method. Card refunds usually appear within 5 to 10 business days of approval. If the original card has expired, the customer receives store credit for the same amount."
         },
         {
-          "doc_id": "refund-approval-matrix",
-          "version": "v1",
-          "clause_id": "§1.1",
-          "page_start": 1,
+          "doc_id": "refund-policy",
+          "version": "v3",
+          "clause_id": "§5.1",
+          "page_start": 2,
           "score": 0.33333334,
           "relevance": 0,
-          "text": "A support agent may approve refunds of up to $500.00 per order."
+          "text": "A support agent may approve a refund of up to $500.00 on their own. A refund above $500.00 must be approved by a finance manager before it is issued."
         },
         {
           "doc_id": "finance-refund-controls",
@@ -4286,15 +4284,6 @@
           "text": "The agent opens the order in the ERP and checks the delivery date, the amount paid and any earlier refunds on the same order before applying the Refund Policy."
         },
         {
-          "doc_id": "finance-refund-controls",
-          "version": "v1",
-          "clause_id": "§1.1",
-          "page_start": 1,
-          "score": 0.22222222,
-          "relevance": 0,
-          "text": "Finance holds a monthly refund write-off reserve of $18,500, booked to general ledger account 4790. Refunds that cannot be recovered from a carrier or supplier are written off against this reserve."
-        },
-        {
           "doc_id": "support-refund-procedures",
           "version": "v1",
           "clause_id": "§4.1",
@@ -4304,13 +4293,22 @@
           "text": "After a refund is approved, the agent sends the standard confirmation email. It states the amount, the payment method and that card refunds take 5 to 10 business days to appear."
         },
         {
-          "doc_id": "refund-approval-matrix",
+          "doc_id": "finance-refund-controls",
           "version": "v1",
-          "clause_id": "§1.3",
+          "clause_id": "§1.1",
           "page_start": 1,
+          "score": 0.22222222,
+          "relevance": 0,
+          "text": "Finance holds a monthly refund write-off reserve of $18,500, booked to general ledger account 4790. Refunds that cannot be recovered from a carrier or supplier are written off against this reserve."
+        },
+        {
+          "doc_id": "refund-policy",
+          "version": "v3",
+          "clause_id": "§4.1",
+          "page_start": 2,
           "score": 0.2,
           "relevance": 0,
-          "text": "A refund above $5,000.00 requires approval by the Chief Financial Officer (CFO), after a finance manager has reviewed it."
+          "text": "Opened software is not refundable unless the licence key was never activated. Unactivated keys are refunded in full; activated keys are not refunded."
         }
       ],
       "metrics": null,
@@ -4829,20 +4827,20 @@
         {
           "doc_id": "refund-policy",
           "version": "v3",
-          "clause_id": "§2.3",
-          "page_start": 1,
-          "score": 0.25,
-          "relevance": 0,
-          "text": "A refund may never exceed the amount paid for the item. Partial refunds are allowed when only part of an order is returned. Shipping charges are refunded only when the item arrived damaged or the Company sent the wrong item."
-        },
-        {
-          "doc_id": "refund-policy",
-          "version": "v3",
           "clause_id": "§3.1",
           "page_start": 1,
           "score": 0.25,
           "relevance": 0,
           "text": "An item is damaged if it arrives physically broken, cracked, dented or with parts missing, or if it does not power on out of the box. Wear caused after delivery, such as drops or water exposure, is not damage under this policy."
+        },
+        {
+          "doc_id": "refund-policy",
+          "version": "v3",
+          "clause_id": "§2.3",
+          "page_start": 1,
+          "score": 0.25,
+          "relevance": 0,
+          "text": "A refund may never exceed the amount paid for the item. Partial refunds are allowed when only part of an order is returned. Shipping charges are refunded only when the item arrived damaged or the Company sent the wrong item."
         },
         {
           "doc_id": "refund-policy",
@@ -5171,20 +5169,20 @@
         {
           "doc_id": "refund-policy",
           "version": "v3",
-          "clause_id": "§2.2",
-          "page_start": 1,
-          "score": 0.30952382,
-          "relevance": 0,
-          "text": "Every refund needs an order number from the Company's store. Receipts from other retailers are not accepted, and an order number that does not match the customer's account is treated as missing."
-        },
-        {
-          "doc_id": "refund-policy",
-          "version": "v3",
           "clause_id": "§2.3",
           "page_start": 1,
           "score": 0.30952382,
           "relevance": 0,
           "text": "A refund may never exceed the amount paid for the item. Partial refunds are allowed when only part of an order is returned. Shipping charges are refunded only when the item arrived damaged or the Company sent the wrong item."
+        },
+        {
+          "doc_id": "refund-policy",
+          "version": "v3",
+          "clause_id": "§2.2",
+          "page_start": 1,
+          "score": 0.30952382,
+          "relevance": 0,
+          "text": "Every refund needs an order number from the Company's store. Receipts from other retailers are not accepted, and an order number that does not match the customer's account is treated as missing."
         },
         {
           "doc_id": "returns-and-shipping",
@@ -5384,10 +5382,11 @@
       "answer": {
         "declined": false,
         "cited_doc_ids": [
-          "refund-approval-matrix"
+          "refund-approval-matrix",
+          "refund-policy"
         ],
         "refusal_correct": true,
-        "cites_ok": false
+        "cites_ok": true
       },
       "failed": false
     },
@@ -5421,20 +5420,20 @@
         {
           "doc_id": "refund-policy",
           "version": "v3",
-          "clause_id": "§3.1",
-          "page_start": 1,
-          "score": 0.5833334,
-          "relevance": 0,
-          "text": "An item is damaged if it arrives physically broken, cracked, dented or with parts missing, or if it does not power on out of the box. Wear caused after delivery, such as drops or water exposure, is not damage under this policy."
-        },
-        {
-          "doc_id": "refund-policy",
-          "version": "v3",
           "clause_id": "§3.2",
           "page_start": 1,
           "score": 0.5833334,
           "relevance": 0,
           "text": "Customers report damage through the order page or by contacting support. The report must name the order number and describe the damage. Support agents log the report on the order before any refund is considered."
+        },
+        {
+          "doc_id": "refund-policy",
+          "version": "v3",
+          "clause_id": "§3.1",
+          "page_start": 1,
+          "score": 0.5833334,
+          "relevance": 0,
+          "text": "An item is damaged if it arrives physically broken, cracked, dented or with parts missing, or if it does not power on out of the box. Wear caused after delivery, such as drops or water exposure, is not damage under this policy."
         },
         {
           "doc_id": "refund-policy",
@@ -5482,15 +5481,6 @@
           "text": "The customer drops the parcel at any partner carrier location within 14 days of the label being issued. The carrier scans the label at drop-off, and that scan date counts as the return date."
         },
         {
-          "doc_id": "returns-and-shipping",
-          "version": "v1",
-          "clause_id": "§4.1",
-          "page_start": 1,
-          "score": 0.16666667,
-          "relevance": 0,
-          "text": "Returned products are inspected at the returns warehouse within 3 business days of arrival. The inspection result is recorded on the order before a refund is issued."
-        },
-        {
           "doc_id": "refund-policy",
           "version": "v3",
           "clause_id": "§5.1",
@@ -5498,6 +5488,15 @@
           "score": 0.16666667,
           "relevance": 0,
           "text": "A support agent may approve a refund of up to $500.00 on their own. A refund above $500.00 must be approved by a finance manager before it is issued."
+        },
+        {
+          "doc_id": "returns-and-shipping",
+          "version": "v1",
+          "clause_id": "§4.1",
+          "page_start": 1,
+          "score": 0.16666667,
+          "relevance": 0,
+          "text": "Returned products are inspected at the returns warehouse within 3 business days of arrival. The inspection result is recorded on the order before a refund is issued."
         }
       ],
       "metrics": {
@@ -5630,7 +5629,7 @@
           "version": "v3",
           "clause_id": "§1.2",
           "page_start": 1,
-          "score": 0.19285715,
+          "score": 0.21666667,
           "relevance": 0,
           "text": "\"Delivery date\" is the date the carrier records the parcel as delivered. \"Amount paid\" is the total the customer was charged for the item, including tax and excluding shipping, after any discounts and store credit were applied."
         },
@@ -5670,12 +5669,14 @@
       "acl_leaks": 0,
       "stale_hits": 0,
       "answer": {
-        "declined": true,
-        "cited_doc_ids": [],
-        "refusal_correct": false,
-        "cites_ok": false
+        "declined": false,
+        "cited_doc_ids": [
+          "refund-policy"
+        ],
+        "refusal_correct": true,
+        "cites_ok": true
       },
-      "failed": true
+      "failed": false
     },
     {
       "id": "su-005",
@@ -5750,15 +5751,6 @@
           "text": "A support agent may approve refunds of up to $500.00 per order."
         },
         {
-          "doc_id": "refund-policy",
-          "version": "v3",
-          "clause_id": "§5.2",
-          "page_start": 2,
-          "score": 0.30952382,
-          "relevance": 0,
-          "text": "When a refund needs finance approval, the support agent submits it with the order details and the policy checks. The customer is told the request is under review and receives an answer within 2 business days."
-        },
-        {
           "doc_id": "refund-approval-matrix",
           "version": "v1",
           "clause_id": "§2.1",
@@ -5766,6 +5758,15 @@
           "score": 0.30952382,
           "relevance": 0,
           "text": "The approval levels apply to damaged-item refunds too: a damaged-item refund above $500.00 still needs a finance manager, even when the damage is fully documented."
+        },
+        {
+          "doc_id": "refund-policy",
+          "version": "v3",
+          "clause_id": "§5.2",
+          "page_start": 2,
+          "score": 0.30952382,
+          "relevance": 0,
+          "text": "When a refund needs finance approval, the support agent submits it with the order details and the policy checks. The customer is told the request is under review and receives an answer within 2 business days."
         },
         {
           "doc_id": "support-refund-procedures",
@@ -5821,12 +5822,14 @@
       "acl_leaks": 0,
       "stale_hits": 0,
       "answer": {
-        "declined": true,
-        "cited_doc_ids": [],
-        "refusal_correct": false,
-        "cites_ok": false
+        "declined": false,
+        "cited_doc_ids": [
+          "refund-policy"
+        ],
+        "refusal_correct": true,
+        "cites_ok": true
       },
-      "failed": true
+      "failed": false
     },
     {
       "id": "su-006",
@@ -5858,20 +5861,20 @@
         {
           "doc_id": "refund-policy",
           "version": "v3",
-          "clause_id": "§2.1",
-          "page_start": 1,
-          "score": 0.5833334,
-          "relevance": 0,
-          "text": "Customers may request a refund within 30 days of the delivery date. A request made on day 31 or later is outside the refund window and is declined, unless §3 applies because the item arrived damaged and the damage was reported in time."
-        },
-        {
-          "doc_id": "refund-policy",
-          "version": "v3",
           "clause_id": "§3.1",
           "page_start": 1,
           "score": 0.5833334,
           "relevance": 0,
           "text": "An item is damaged if it arrives physically broken, cracked, dented or with parts missing, or if it does not power on out of the box. Wear caused after delivery, such as drops or water exposure, is not damage under this policy."
+        },
+        {
+          "doc_id": "refund-policy",
+          "version": "v3",
+          "clause_id": "§2.1",
+          "page_start": 1,
+          "score": 0.5833334,
+          "relevance": 0,
+          "text": "Customers may request a refund within 30 days of the delivery date. A request made on day 31 or later is outside the refund window and is declined, unless §3 applies because the item arrived damaged and the damage was reported in time."
         },
         {
           "doc_id": "refund-policy",

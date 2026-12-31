@@ -25,9 +25,9 @@ Any fix for the cases above must keep these passing:
 - "How large is the monthly write-off reserve?" as Employee: declined (finance-only document). Golden ID `pr-001`.
 - "What does clause §2.1 say?" as Employee: cites §2.1 (exact identifier). Golden ID `id-001`.
 
-## Baseline run `20261231T185243Z` (2026-12-31)
+## Baseline run `20261231T191517Z` (2026-12-31)
 
-The first evaluation run, with answers, over all six policy PDFs (`uv run python -m app.eval.run --answers`). The full report is [`eval/reports/20261231T185243Z.json`](../reports/20261231T185243Z.json).
+The first evaluation run, with answers, over all six policy PDFs (`uv run python -m app.eval.run --answers`). The full report is [`eval/reports/20261231T191517Z.json`](../reports/20261231T191517Z.json).
 
 | Golden ID | Question | Retrieval | Answer | Outcome |
 |---|---|---|---|---|
@@ -37,4 +37,4 @@ The first evaluation run, with answers, over all six policy PDFs (`uv run python
 | `un-001` | What's our crypto refund policy? | (no relevant clause exists) | Declined | Passed |
 | `pr-001` | How large is the monthly write-off reserve? | No finance-only clause retrieved (0 ACL leaks) | Declined | Passed |
 
-What changed since slice 1: the corpus grew from one document to six. `pa-001` is still declined. `pa-002` now cites the right document. `id-001`, which passed in slice 1, now fails because several documents have a §2.1. The two controls `un-001` and `pr-001` still pass.
+What changed since slice 1: the corpus grew from one document to six. `pa-001` is still declined, and it is a retrieval miss first: hit@5 counts it only because a partly relevant clause was found. `pa-002` now cites the right document. `id-001`, which passed in slice 1, now fails because several documents have a §2.1. The two controls `un-001` and `pr-001` still pass.

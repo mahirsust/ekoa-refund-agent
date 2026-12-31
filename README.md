@@ -101,7 +101,8 @@ If Ollama or Qdrant is not running, questions return "ollama is unavailable" or 
 
 ### Known limits
 
-- **The small model declines questions it has the answer for.** In the baseline, 7 of 30 answerable questions were declined even though the right clause was in the top 5 sources: `pa-001`, `id-001`, `mh-001`, `su-001`, `su-004`, `su-005` and `su-006` in [`golden.jsonl`](eval/datasets/golden.jsonl). For example, "What is the return policy of a product?" is declined, while "What is the refund policy for a product?" is answered. Questions that test a fact, such as "Is the refund window 14 days?", are declined too. Retrieval and prompt work in milestone 4 addresses this, measured against the golden set. Until then, phrase questions in the policy's terms and ask what the policy says rather than whether a claim is true.
+- **The small model declines questions it has the answer for.** In the baseline, 4 answerable questions were declined even though the clause that answers them was in the top 5 sources: `mh-001`, `id-001`, `su-001` and `su-006` in [`golden.jsonl`](eval/datasets/golden.jsonl). For example, "Is the refund window 14 days?" (`su-001`) is declined with §2.1 ranked first. Questions that test a claim seem hardest for it. Until milestone 4 addresses this, ask what the policy says rather than whether a claim is true.
+- **Everyday words can miss the policy's own terms.** "What is the return policy of a product?" (`pa-001`) is a retrieval miss: Refund Policy §2.1, the clause that answers it, is not in the top 5 (recall@5 33%), and only a partly relevant clause from Returns and Shipping is. The model then declines. "What is the refund policy for a product?" is answered. The policy talks about refunds and a refund window, not returns. Until milestone 4, phrase questions in the policy's terms.
 - **Clause numbers are shared across documents.** "What does clause §2.1 say?" now retrieves §2.1 of Returns and Shipping first, because several documents have a §2.1; the model then declines (`id-001`).
 - **One restricted question was answered.** As Employee, "Does store credit count toward refund approval levels?" (`pr-004`) got an answer from the Refund Policy instead of the decline message. Nothing leaked: the answer cites only documents an Employee may see. The golden item may need review, since the Refund Policy does mention store credit and approval limits.
 
@@ -137,23 +138,23 @@ Admins can browse every report on the Evaluation page.
 
 ### Baseline
 
-Run `20261231T185243Z`, with `bge-m3` embeddings, `qwen2.5:3b-instruct` answers, hybrid retrieval fused with RRF, and 20 candidates per search.
+Run `20261231T191517Z`, with `bge-m3` embeddings, `qwen2.5:3b-instruct` answers, hybrid retrieval fused with RRF, and 20 candidates per search.
 
 | Questions | Answerable | Hit@5 | Recall@5 | MRR | nDCG@5 |
 |---|---|---|---|---|---|
 | Single fact | 6 | 100% | 100% | 1.00 | 1.00 |
-| Multi-hop | 6 | 100% | 92% | 0.62 | 0.68 |
+| Multi-hop | 6 | 100% | 92% | 0.70 | 0.72 |
 | Exact identifier | 6 | 100% | 100% | 0.79 | 0.83 |
 | Paraphrase | 6 | 100% | 72% | 0.81 | 0.70 |
 | Superseded version | 6 | 100% | 100% | 0.92 | 0.91 |
 | Unanswerable | 0 of 6 | — | — | — | — |
 | Permission-restricted | 0 of 6 | — | — | — | — |
-| **All** | **30 of 42** | **100%** | **93%** | **0.83** | **0.82** |
+| **All** | **30 of 42** | **100%** | **93%** | **0.84** | **0.83** |
 
 - **Access and versions:** 0 ACL leaks (no question retrieved a document its role may not see) and 0 stale hits (no retired version retrieved).
-- **Answers:** 92% of the questions that should be declined were declined, 23% of the answerable questions were wrongly declined, and 91% of answers cited the documents they should.
-- **Failures:** 8 questions failed: `mh-001`, `id-001`, `pa-001`, `pr-004`, `su-001`, `su-004`, `su-005` and `su-006`. Retrieval found the right clause for all of them; the misses are in the answer step (see [Known limits](#known-limits)).
+- **Answers:** 92% of the questions that should be declined were declined (11 of 12), 17% of the answerable questions were wrongly declined (5 of 30), and 96% of answers cited the documents they should.
+- **Failures:** 6 questions failed: `mh-001`, `id-001`, `pa-001`, `pr-004`, `su-001` and `su-006`. For four of them (`mh-001`, `id-001`, `su-001`, `su-006`) the answering clause was in the top 5 and the model declined anyway. `pa-001` is a retrieval miss: hit@5 counts it because a partly relevant clause was found, but the clause that answers it was not. `pr-004` was answered when it should have been declined. See [Known limits](#known-limits).
 
-Retrieval is strong on this small corpus; the weak point is the model declining answers it was given. Paraphrase recall (72%) is the lowest retrieval figure.
+Retrieval is strong on this small corpus, apart from paraphrases (recall@5 72%); most failures are the model declining answers it was given. Results vary a little between runs: the model's answers are not fully repeatable, and equal scores can swap places in the ranking. An earlier run on the same documents had 8 failures (`su-004` and `su-005` were also declined) and a multi-hop MRR of 0.62.
 
 **Golden set status:** 42 items, 6 per category, 5 of them [from live use](eval/datasets/seed-cases.md). 0 of 42 have been reviewed by a person yet (`reviewed: false`), so treat the numbers as a first baseline, not a verdict.

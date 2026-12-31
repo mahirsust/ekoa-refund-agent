@@ -1,15 +1,15 @@
 # Seed cases found in live use
 
-These are questions that failed when the app was tried by hand. Each one should become a golden-set item (`golden.jsonl`) when the golden dataset is built, labelled by hand. They are kept here so that later retrieval and prompt changes are measured against them, not tuned by feel.
+These are questions that failed when the app was tried by hand. Each one is now a golden-set item in [`golden.jsonl`](golden.jsonl) with `origin: seed`; the golden ID is given below. They are kept here so that later retrieval and prompt changes are measured against them, not tuned by feel.
 
 ## Everyday wording that the policy phrases differently
 
 Users say "return" and "product"; the refund policy says "refund", "item" and "refund window". It never uses the phrase "return policy".
 
-| Question (as Employee) | Category | Should cite | Observed in slice 1 (2026-12-15) |
-|---|---|---|---|
-| What is the return policy of a product? | Paraphrase | Refund Policy v3 §2.1 (30-day window); §2.2 and §4 help | Declined |
-| If I want to return a product, how long do I have? | Paraphrase | Refund Policy v3 §2.1 | Answered, but cited §3.3 (damaged items) |
+| Question (as Employee) | Golden ID | Category | Should cite | Observed in slice 1 (2026-12-15) |
+|---|---|---|---|---|
+| What is the return policy of a product? | `pa-001` | Paraphrase | Refund Policy v3 §2.1 (30-day window); §2.2 and §4 help | Declined |
+| If I want to return a product, how long do I have? | `pa-002` | Paraphrase | Refund Policy v3 §2.1 | Answered, but cited §3.3 (damaged items) |
 
 What was measured for the first question:
 
@@ -21,6 +21,6 @@ What was measured for the first question:
 
 Any fix for the cases above must keep these passing:
 
-- "What's our crypto refund policy?" as Employee: declined (unanswerable).
-- "How large is the monthly write-off reserve?" as Employee: declined (finance-only document).
-- "What does clause §2.1 say?" as Employee: cites §2.1 (exact identifier).
+- "What's our crypto refund policy?" as Employee: declined (unanswerable). Golden ID `un-001`.
+- "How large is the monthly write-off reserve?" as Employee: declined (finance-only document). Golden ID `pr-001`.
+- "What does clause §2.1 say?" as Employee: cites §2.1 (exact identifier). Golden ID `id-001`.

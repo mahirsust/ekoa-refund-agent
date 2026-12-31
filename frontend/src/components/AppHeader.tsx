@@ -28,9 +28,14 @@ export function AppHeader() {
             Ask
           </NavLink>
           {user?.role === 'admin' && (
-            <NavLink to="/documents" className={link}>
-              Documents
-            </NavLink>
+            <>
+              <NavLink to="/documents" className={link}>
+                Documents
+              </NavLink>
+              <NavLink to="/evaluation" className={link}>
+                Evaluation
+              </NavLink>
+            </>
           )}
           <button type="button" onClick={logOut} className={link}>
             Log out

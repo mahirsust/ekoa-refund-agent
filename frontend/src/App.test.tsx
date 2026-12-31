@@ -39,6 +39,23 @@ describe('App routing', () => {
     expect(screen.queryByRole('heading', { name: 'Documents' })).toBeNull()
   })
 
+  it('evaluation link only for admin', () => {
+    const { unmount } = renderWithSession(<AppRoutes />, { role: 'finance_manager', route: '/ask' })
+    expect(screen.queryByRole('link', { name: 'Evaluation' })).toBeNull()
+    unmount()
+    sessionStorage.clear()
+
+    renderWithSession(<AppRoutes />, { role: 'admin', route: '/ask' })
+    expect(screen.getByRole('link', { name: 'Evaluation' })).toBeInTheDocument()
+  })
+
+  it('non-admin cannot open evaluation', () => {
+    renderWithSession(<AppRoutes />, { role: 'employee', route: '/evaluation' })
+
+    expect(screen.getByRole('textbox', { name: /ask about refund policy/i })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Evaluation' })).toBeNull()
+  })
+
   it('log out clears the session', async () => {
     renderWithSession(<AppRoutes />, { role: 'support_agent', route: '/ask' })
 

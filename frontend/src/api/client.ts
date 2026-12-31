@@ -1,5 +1,13 @@
 import { clearSession, getSession } from '../auth/session'
-import type { ChatResponse, DocumentSummary, IngestResult, LoginResponse, Role } from './types'
+import type {
+  ChatResponse,
+  DocumentSummary,
+  IngestResult,
+  LoginResponse,
+  Role,
+  RunReport,
+  RunSummary,
+} from './types'
 
 export class UnauthorizedError extends Error {
   constructor() {
@@ -58,4 +66,12 @@ export function askQuestion(question: string): Promise<ChatResponse> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ question }),
   })
+}
+
+export function listEvalRuns(): Promise<RunSummary[]> {
+  return apiFetch<RunSummary[]>('/api/eval/runs')
+}
+
+export function getEvalRun(runId: string): Promise<RunReport> {
+  return apiFetch<RunReport>(`/api/eval/runs/${encodeURIComponent(runId)}`)
 }

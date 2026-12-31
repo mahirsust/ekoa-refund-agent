@@ -7,6 +7,10 @@ interface Props {
   onSelect: (n: number) => void
 }
 
+function pageLabel(c: Citation): string {
+  return c.page_start === c.page_end ? `p. ${c.page_start}` : `pp. ${c.page_start}–${c.page_end}`
+}
+
 export function SourceList({ citations, activeSource, onSelect }: Props) {
   const activeRef = useRef<HTMLLIElement>(null)
 
@@ -38,7 +42,7 @@ export function SourceList({ citations, activeSource, onSelect }: Props) {
               </span>
             </button>
             <p className="mt-1 pl-6 text-xs text-muted">
-              {c.doc_title} {c.version}
+              {`${c.doc_title} ${c.version} · ${pageLabel(c)}`}
             </p>
             <blockquote className="mt-2 pl-6 font-serif text-[0.95rem] leading-relaxed text-ink">
               {c.text}

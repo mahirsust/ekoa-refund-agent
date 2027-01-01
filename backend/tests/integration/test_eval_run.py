@@ -7,7 +7,8 @@ from qdrant_client import QdrantClient
 from app.agent.prompts import NOT_FOUND
 from app.eval.report import RunConfig, RunReport, RunSummary
 from app.eval.run import run_eval, write_report
-from app.llm.fake import FakeChat, FakeEmbedder
+from app.llm.fake import FakeChat, FakeEmbedder, FakeReranker
+from app.rag.models import RETRIEVAL_MODES, RetrievalMode
 from app.rag.qdrant_store import upsert_chunks
 from tests.fixtures.policies import (
     FINANCE_ONLY,
@@ -37,11 +38,13 @@ def _corpus(tmp_path: Path) -> list[Path]:
     return paths
 
 
-def _config(collection: str, chat_model: str | None = None) -> RunConfig:
+def _config(
+    collection: str, chat_model: str | None = None, retrieval: RetrievalMode = "rrf"
+) -> RunConfig:
     return RunConfig(
         embed_model="fake",
         chat_model=chat_model,
-        fusion="rrf",
+        retrieval=retrieval,
         prefetch_limit=20,
         k_values=[3, 5, 10],
         collection=collection,
@@ -243,3 +246,94 @@ def test_cli_bad_gate_file_exits_2_before_running(
 
     assert main(["--gate", str(gate), "--corpus", str(tmp_path / "none-*.pdf")]) == 2
     assert "gate.json" in capsys.readouterr().err
+
+
+def test_report_records_mode_and_latency(
+    qdrant: QdrantClient, collection: str, tmp_path: Path
+) -> None:
+    report = run_eval(
+        qdrant, collection, FakeEmbedder(), GOLDEN_MINI, _corpus(tmp_path),
+        _config(collection, retrieval="dense"), now=NOW,
+    )  # fmt: skip
+
+    assert report.config.retrieval == "dense"
+    assert all(i.retrieval_ms is not None and i.retrieval_ms > 0 for i in report.items)
+    latency = report.summary.latency
+    assert latency is not None
+    assert latency.p95_ms >= latency.p50_ms > 0
+
+
+def test_rerank_run_uses_the_reranker(
+    qdrant: QdrantClient, collection: str, tmp_path: Path
+) -> None:
+    reranker = FakeReranker()
+    report = run_eval(
+        qdrant, collection, FakeEmbedder(), GOLDEN_MINI, _corpus(tmp_path),
+        _config(collection, retrieval="rrf_rerank"), reranker=reranker, now=NOW,
+    )  # fmt: skip
+
+    assert len(reranker.calls) == len(report.items)
+    assert report.summary.acl_leaks == 0
+
+
+def _cli(
+    qdrant: QdrantClient,
+    collection: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    extra: list[str],
+) -> tuple[int, list[RunReport]]:
+    from app.core.config import get_settings
+    from app.eval.run import main
+
+    _corpus(tmp_path)
+    reports = tmp_path / "reports"
+    settings = get_settings().model_copy(
+        update={"collection": collection, "eval_reports_dir": reports}
+    )
+    monkeypatch.setattr("app.core.config.get_settings", lambda: settings)
+    try:
+        code = main(["--golden", str(GOLDEN_MINI), "--corpus", str(tmp_path / "*.pdf"), *extra])
+    finally:
+        if qdrant.collection_exists(f"{collection}_eval"):
+            qdrant.delete_collection(f"{collection}_eval")
+    found = [RunReport.model_validate_json(p.read_text("utf-8")) for p in reports.glob("*.json")]
+    return code, sorted(found, key=lambda r: r.run_id)
+
+
+def test_cli_rerank_records_reranker_model(
+    qdrant: QdrantClient, collection: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core.config import get_settings
+
+    code, (report,) = _cli(qdrant, collection, tmp_path, monkeypatch, ["--retrieval", "rrf_rerank"])
+
+    assert code == 0
+    assert report.config.retrieval == "rrf_rerank"
+    assert report.config.reranker_model == get_settings().reranker_model
+
+
+def test_cli_plain_run_records_no_reranker(
+    qdrant: QdrantClient, collection: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code, (report,) = _cli(qdrant, collection, tmp_path, monkeypatch, ["--retrieval", "bm25"])
+
+    assert code == 0
+    assert report.config.retrieval == "bm25"
+    assert report.config.reranker_model is None
+
+
+def test_cli_all_writes_five_reports(
+    qdrant: QdrantClient,
+    collection: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code, reports = _cli(qdrant, collection, tmp_path, monkeypatch, ["--retrieval", "all"])
+
+    assert code == 0
+    assert len({r.run_id for r in reports}) == 5
+    assert tuple(r.config.retrieval for r in reports) == RETRIEVAL_MODES
+    out = capsys.readouterr().out
+    assert any(line.startswith("| Hybrid + rerank |") for line in out.splitlines())

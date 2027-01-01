@@ -3,18 +3,25 @@
 JSON keys are the field names; `dict[int, float]` keys (k values) serialise as strings.
 """
 
-from typing import Literal, Self
+from typing import Self
 
 from pydantic import BaseModel
+
+from app.rag.models import RetrievalMode
 
 RUN_ID_PATTERN = r"^\d{8}T\d{6}Z$"
 RUN_ID_FORMAT = "%Y%m%dT%H%M%SZ"
 
 
 class RunConfig(BaseModel):
+    """Defaults describe reports written before these fields existed (hybrid RRF, no
+    reranker, no judge); their old `fusion` key is ignored."""
+
     embed_model: str
     chat_model: str | None
-    fusion: Literal["rrf"]
+    retrieval: RetrievalMode = "rrf"
+    reranker_model: str | None = None
+    judge_model: str | None = None
     prefetch_limit: int
     k_values: list[int]
     collection: str
@@ -40,12 +47,20 @@ class AnswerSummary(BaseModel):
     cite_match_rate: float | None  # cites must_cite, over answered answerable items
 
 
+class Latency(BaseModel):
+    """Retrieval time per question: query embedding, Qdrant and reranking."""
+
+    p50_ms: float
+    p95_ms: float
+
+
 class Summary(BaseModel):
     overall: MetricSet
     by_category: dict[str, MetricSet]
     acl_leaks: int
     stale_hits: int
     answers: AnswerSummary | None
+    latency: Latency | None = None
 
 
 class RetrievedRow(BaseModel):
@@ -94,6 +109,7 @@ class ItemResult(BaseModel):
     stale_hits: int
     answer: AnswerOutcome | None
     failed: bool
+    retrieval_ms: float | None = None
 
 
 class RunReport(BaseModel):
@@ -111,6 +127,7 @@ class RunSummary(BaseModel):
     run_id: str
     created_at: str
     n_items: int
+    retrieval: str
     hit_at_5: float
     recall_at_5: float
     mrr: float
@@ -125,6 +142,7 @@ class RunSummary(BaseModel):
             run_id=report.run_id,
             created_at=report.created_at,
             n_items=len(report.items),
+            retrieval=report.config.retrieval,
             hit_at_5=overall.hit.get(5, 0.0),
             recall_at_5=overall.recall.get(5, 0.0),
             mrr=overall.mrr,

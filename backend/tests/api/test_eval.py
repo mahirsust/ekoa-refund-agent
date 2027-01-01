@@ -4,7 +4,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.core.config import get_settings
+from app.core.config import REPO_ROOT, get_settings
 from app.eval.report import (
     MetricSet,
     RunConfig,
@@ -27,7 +27,6 @@ def _report(run_id: str, hit5: float = 0.5) -> RunReport:
         config=RunConfig(
             embed_model="bge-m3",
             chat_model=None,
-            fusion="rrf",
             prefetch_limit=20,
             k_values=[3, 5, 10],
             collection="ekoa_chunks_eval",
@@ -128,3 +127,19 @@ def test_list_skips_corrupt_report(reports: Path) -> None:
     body = client.get("/api/eval/runs", headers=_auth(client, "admin")).json()
 
     assert [r["run_id"] for r in body] == [NEWER, OLDER]
+
+
+BASELINE = REPO_ROOT / "eval" / "reports" / "20261231T191517Z.json"
+
+
+def test_committed_baseline_still_loads(tmp_path: Path) -> None:
+    report = RunReport.model_validate_json(BASELINE.read_text(encoding="utf-8"))
+    assert report.config.retrieval == "rrf"
+    assert report.config.reranker_model is None
+    assert report.summary.latency is None
+
+    (tmp_path / BASELINE.name).write_bytes(BASELINE.read_bytes())
+    client = TestClient(_app(tmp_path))
+    runs = client.get("/api/eval/runs", headers=_auth(client, "admin")).json()
+    assert [r["run_id"] for r in runs] == ["20261231T191517Z"]
+    assert runs[0]["retrieval"] == "rrf"

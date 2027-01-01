@@ -2,18 +2,23 @@
 
 CLI (from the repo root): uv run python -m app.eval.run [--answers] [--k 3,5,10]
                                  [--golden PATH] [--corpus GLOB] [--gate PATH]
+                                 [--retrieval MODE|all]
 
 Retrieval uses the app's own `search`. `--answers` also runs the answer step on
 the top 5 chunks and checks refusals and cited documents: rule checks, no judge model.
 `--gate` checks the run against thresholds (as CI does) and exits 1 on any breach.
+`--retrieval` picks the retrieval mode (default: the app's); `all` runs the five modes, one
+report each, and prints the ablation table.
 """
 
 import argparse
 import glob
 import hashlib
+import math
 import statistics
 import sys
-from datetime import UTC, datetime
+import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from qdrant_client import QdrantClient
@@ -45,6 +50,7 @@ from app.eval.report import (
     ExpectedPassage,
     ItemMetrics,
     ItemResult,
+    Latency,
     MetricSet,
     RetrievedRow,
     RunConfig,
@@ -56,8 +62,9 @@ from app.llm.base import ChatModel, Embedder
 from app.rag.chunking import chunk_parsed
 from app.rag.generator import generate_answer
 from app.rag.ingest import ingest_pdf
-from app.rag.models import Chunk
+from app.rag.models import RETRIEVAL_MODES, Chunk, RetrievalMode
 from app.rag.qdrant_store import qdrant_errors
+from app.rag.reranker import Reranker
 from app.rag.retriever import RetrievedChunk, search
 
 GOLDEN_PATH = REPO_ROOT / "eval" / "datasets" / "golden.jsonl"
@@ -74,6 +81,13 @@ CATEGORIES: tuple[Category, ...] = (
     "permission_restricted",
     "superseded",
 )
+MODE_LABELS: dict[RetrievalMode, str] = {
+    "dense": "Dense only",
+    "bm25": "BM25 only",
+    "rrf": "Hybrid (RRF)",
+    "dbsf": "Hybrid (DBSF)",
+    "rrf_rerank": "Hybrid + rerank",
+}
 
 
 def _sha256(path: Path) -> str:
@@ -113,6 +127,17 @@ def _aggregate(metrics: list[ItemMetrics], ks: list[int]) -> MetricSet:
     )
 
 
+def _nearest_rank(values: list[float], q: float) -> float:
+    ordered = sorted(values)
+    return ordered[max(math.ceil(q * len(ordered)), 1) - 1]
+
+
+def _latency(times_ms: list[float]) -> Latency | None:
+    if not times_ms:
+        return None
+    return Latency(p50_ms=_nearest_rank(times_ms, 0.5), p95_ms=_nearest_rank(times_ms, 0.95))
+
+
 def _rate(values: list[bool]) -> float | None:
     return statistics.fmean(values) if values else None
 
@@ -138,6 +163,7 @@ def run_eval(
     config: RunConfig,
     *,
     chat: ChatModel | None = None,
+    reranker: Reranker | None = None,
     now: datetime | None = None,
 ) -> RunReport:
     ks = sorted(config.k_values)
@@ -158,10 +184,13 @@ def run_eval(
     results: list[ItemResult] = []
     for item in items:
         spans = resolve_passages(item, docs)
+        started_search = time.perf_counter()
         hits = search(
             client, collection, embedder, item.question, item.role,
-            k=max(ks), prefetch_limit=config.prefetch_limit,
+            mode=config.retrieval, k=max(ks), prefetch_limit=config.prefetch_limit,
+            reranker=reranker,
         )  # fmt: skip
+        retrieval_ms = (time.perf_counter() - started_search) * 1000
         retrieved = [h.chunk for h in hits]
         rels = [chunk_relevance(c, spans) for c in retrieved]
         metrics = None
@@ -211,6 +240,7 @@ def run_eval(
                 stale_hits=stale_hits(retrieved),
                 answer=answer,
                 failed=failed,
+                retrieval_ms=retrieval_ms,
             )
         )
 
@@ -245,6 +275,7 @@ def run_eval(
             acl_leaks=sum(r.acl_leaks for r in results),
             stale_hits=sum(r.stale_hits for r in results),
             answers=answers,
+            latency=_latency([r.retrieval_ms for r in results if r.retrieval_ms is not None]),
         ),
         items=results,
     )
@@ -255,6 +286,22 @@ def write_report(report: RunReport, reports_dir: Path) -> Path:
     path = reports_dir / f"{report.run_id}.json"
     path.write_text(report.model_dump_json(indent=2) + "\n", encoding="utf-8")
     return path
+
+
+def ablation_table(reports: list[RunReport]) -> str:
+    """The README's ablation table, one row per report."""
+    rows = [
+        "| Configuration | Recall@5 | Precision@5 | MRR | nDCG@5 | p95 latency (ms) |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for r in reports:
+        o = r.summary.overall
+        lat = r.summary.latency
+        rows.append(
+            f"| {MODE_LABELS[r.config.retrieval]} | {o.recall[5]:.0%} | {o.precision[5]:.0%} | "
+            f"{o.mrr:.2f} | {o.ndcg[5]:.2f} | {'n/a' if lat is None else f'{lat.p95_ms:.0f}'} |"
+        )
+    return "\n".join(rows)
 
 
 def _k_values(text: str) -> list[int]:
@@ -271,9 +318,30 @@ def _pct(value: float | None) -> str:
     return "n/a" if value is None else f"{value:.0%}"
 
 
+def _print_summary(report: RunReport, path: Path) -> None:
+    s = report.summary
+    print(f"Wrote {path}")
+    lat = "" if s.latency is None else f" | p95 retrieval {s.latency.p95_ms:.0f} ms"
+    print(
+        f"{MODE_LABELS[report.config.retrieval]}: "
+        f"{len(report.items)} items, {s.overall.n} answerable | "
+        f"Hit@5 {s.overall.hit[5]:.0%}  Recall@5 {s.overall.recall[5]:.0%}  "
+        f"MRR {s.overall.mrr:.2f}  nDCG@5 {s.overall.ndcg[5]:.2f} | "
+        f"ACL leaks {s.acl_leaks}  stale hits {s.stale_hits}{lat}"
+    )
+    if s.answers is not None:
+        a = s.answers
+        print(
+            f"Correct refusals {_pct(a.correct_refusal_rate)}  "
+            f"false refusals {_pct(a.false_refusal_rate)}  "
+            f"cite match {_pct(a.cite_match_rate)}"
+        )
+    print(f"Failed: {', '.join(r.id for r in report.items if r.failed) or 'none'}")
+
+
 def main(argv: list[str]) -> int:
     from app.core import config as app_config
-    from app.llm.factory import get_chat, get_embedder
+    from app.llm.factory import get_chat, get_embedder, get_reranker
 
     parser = argparse.ArgumentParser(prog="python -m app.eval.run")
     parser.add_argument("--answers", action="store_true", help="also run the answer step")
@@ -281,6 +349,11 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--golden", type=Path, default=GOLDEN_PATH)
     parser.add_argument("--corpus", default=CORPUS_GLOB, help="glob of corpus PDFs")
     parser.add_argument("--gate", type=Path, help="thresholds file, e.g. eval/gate.json")
+    parser.add_argument(
+        "--retrieval",
+        choices=[*RETRIEVAL_MODES, "all"],
+        help="retrieval mode (default: the app's RETRIEVAL_MODE); 'all' runs every mode",
+    )
     args = parser.parse_args(argv)
 
     gate: Gate | None = None
@@ -296,50 +369,45 @@ def main(argv: list[str]) -> int:
     if not corpus:
         print(f"no PDFs match {args.corpus}", file=sys.stderr)
         return 1
+    chosen = args.retrieval or settings.retrieval_mode
+    modes: list[RetrievalMode] = list(RETRIEVAL_MODES) if chosen == "all" else [chosen]
     collection = f"{settings.collection}_eval"
-    run_config = RunConfig(
-        embed_model=settings.embed_model,
-        chat_model=settings.chat_model if args.answers else None,
-        fusion="rrf",
-        prefetch_limit=PREFETCH_LIMIT,
-        k_values=args.k,
-        collection=collection,
-    )
-    report = run_eval(
-        QdrantClient(url=settings.qdrant_url),
-        collection,
-        get_embedder(settings),
-        args.golden,
-        corpus,
-        run_config,
-        chat=get_chat(settings) if args.answers else None,
-    )
-    path = write_report(report, settings.eval_reports_dir)
+    client = QdrantClient(url=settings.qdrant_url)
+    embedder = get_embedder(settings)
+    reranker = get_reranker(settings) if "rrf_rerank" in modes else None
+    chat = get_chat(settings) if args.answers else None
+    started = datetime.now(UTC)
 
-    s = report.summary
-    print(f"Wrote {path}")
-    print(
-        f"{len(report.items)} items, {s.overall.n} answerable | "
-        f"Hit@5 {s.overall.hit[5]:.0%}  Recall@5 {s.overall.recall[5]:.0%}  "
-        f"MRR {s.overall.mrr:.2f}  nDCG@5 {s.overall.ndcg[5]:.2f} | "
-        f"ACL leaks {s.acl_leaks}  stale hits {s.stale_hits}"
-    )
-    if s.answers is not None:
-        a = s.answers
-        print(
-            f"Correct refusals {_pct(a.correct_refusal_rate)}  "
-            f"false refusals {_pct(a.false_refusal_rate)}  "
-            f"cite match {_pct(a.cite_match_rate)}"
+    reports: list[RunReport] = []
+    breached = False
+    for i, mode in enumerate(modes):
+        run_config = RunConfig(
+            embed_model=settings.embed_model,
+            chat_model=settings.chat_model if args.answers else None,
+            retrieval=mode,
+            reranker_model=settings.reranker_model if mode == "rrf_rerank" else None,
+            prefetch_limit=PREFETCH_LIMIT,
+            k_values=args.k,
+            collection=collection,
         )
-    print(f"Failed: {', '.join(r.id for r in report.items if r.failed) or 'none'}")
-    if gate is not None:
-        breaches = check_gate(s, gate)
-        print("Gate: failed" if breaches else "Gate: passed")
-        for line in breaches:
-            print(f"  {line}")
-        if breaches:
-            return 1
-    return 0
+        report = run_eval(
+            client, collection, embedder, args.golden, corpus, run_config,
+            chat=chat, reranker=reranker,
+            now=started + timedelta(seconds=i),  # distinct run IDs for the modes of one run
+        )  # fmt: skip
+        _print_summary(report, write_report(report, settings.eval_reports_dir))
+        reports.append(report)
+        if gate is not None:
+            breaches = check_gate(report.summary, gate)
+            print("Gate: failed" if breaches else "Gate: passed")
+            for line in breaches:
+                print(f"  {line}")
+            breached = breached or bool(breaches)
+
+    if len(reports) > 1:
+        print()
+        print(ablation_table(reports))
+    return 1 if breached else 0
 
 
 if __name__ == "__main__":

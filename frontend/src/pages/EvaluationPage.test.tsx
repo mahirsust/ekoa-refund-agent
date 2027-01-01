@@ -6,6 +6,56 @@ import { AppRoutes } from '../App'
 import { latestRun, makeReport, olderRun, summaryOf } from '../test/handlers'
 import { renderWithSession } from '../test/renderWithSession'
 import { server } from '../test/setup'
+import type { CalibrationSummary, RunReport } from '../api/types'
+
+const NO_MISSING = { faithfulness: 0, answer_accuracy: 0, response_relevancy: 0 }
+const CALIBRATION: CalibrationSummary = {
+  created_at: '2027-01-02T09:00:00+00:00',
+  judge_model: 'llama3.1:8b',
+  labels_sha256: 'a'.repeat(64),
+  n: 30,
+  agreement: 0.83,
+  judge_yes_human_no: 3,
+  judge_no_human_yes: 2,
+  judge_missing: 0,
+}
+
+function judgedRun(calibration: CalibrationSummary | null, missing = NO_MISSING): RunReport {
+  const run = makeReport(
+    '20270102T100000Z',
+    {
+      judge: {
+        n_judged: 25,
+        faithfulness: 0.9,
+        answer_accuracy: 0.75,
+        response_relevancy: 0.876,
+        missing,
+        calibration,
+      },
+    },
+    { judge_model: 'llama3.1:8b' },
+  )
+  run.items[0].judge = {
+    faithfulness: 1,
+    statements: [],
+    answer_accuracy: 0.5,
+    response_relevancy: 0.81,
+  }
+  return run
+}
+
+function serve(run: RunReport) {
+  server.use(
+    http.get('*/api/eval/runs', () => HttpResponse.json([summaryOf(run)])),
+    http.get('*/api/eval/runs/:runId', () => HttpResponse.json(run)),
+  )
+}
+
+function judgeFigure(label: string): string {
+  const figures = screen.getByRole('list', { name: 'Answer quality' })
+  const term = within(figures).getByText(label)
+  return term.parentElement?.querySelector('[data-value]')?.textContent ?? ''
+}
 
 function figure(label: string): string {
   const figures = screen.getByRole('list', { name: 'Headline results' })
@@ -14,6 +64,53 @@ function figure(label: string): string {
 }
 
 describe('EvaluationPage', () => {
+  it('shows judged answer quality with the judge and its calibration', async () => {
+    serve(judgedRun(CALIBRATION))
+    renderWithSession(<AppRoutes />, { role: 'admin', route: '/evaluation' })
+
+    expect(await screen.findByRole('heading', { name: 'Answer quality' })).toBeInTheDocument()
+    expect(screen.getByText(/Judged by llama3\.1:8b over 25 answered questions/)).toBeInTheDocument()
+    expect(judgeFigure('Faithfulness')).toBe('90%')
+    expect(judgeFigure('Answer accuracy')).toBe('75%')
+    expect(judgeFigure('Response relevancy')).toBe('88%')
+    expect(screen.getByText('Judge agrees with your labels on 83% of 30 answers.')).toBeInTheDocument()
+  })
+
+  it('says when the judge is not calibrated', async () => {
+    serve(judgedRun(null))
+    renderWithSession(<AppRoutes />, { role: 'admin', route: '/evaluation' })
+
+    expect(await screen.findByText('Judge not calibrated yet.')).toBeInTheDocument()
+  })
+
+  it('says how many answers the judge could not score', async () => {
+    serve(judgedRun(null, { faithfulness: 2, answer_accuracy: 1, response_relevancy: 0 }))
+    renderWithSession(<AppRoutes />, { role: 'admin', route: '/evaluation' })
+
+    expect(await screen.findByText(/2 answers could not be scored for faithfulness/)).toBeInTheDocument()
+    expect(screen.getByText(/1 answer could not be scored for answer accuracy/)).toBeInTheDocument()
+    expect(screen.queryByText(/for response relevancy/)).not.toBeInTheDocument()
+  })
+
+  it('shows judge scores in a failure\'s details', async () => {
+    serve(judgedRun(CALIBRATION))
+    renderWithSession(<AppRoutes />, { role: 'admin', route: '/evaluation' })
+    const failures = await screen.findByRole('list', { name: 'Failures' })
+
+    const item = within(failures).getByText('What is the return policy of a product?')
+    await userEvent.setup().click(item)
+
+    const details = item.closest('details') as HTMLElement
+    expect(within(details).getByText(/Judge: faithfulness 100%, answer accuracy 50%, relevancy 81%/)).toBeInTheDocument()
+  })
+
+  it('shows no answer quality section for runs without a judge', async () => {
+    renderWithSession(<AppRoutes />, { role: 'admin', route: '/evaluation' })
+    await screen.findByText(/bge-m3/)
+
+    expect(screen.queryByRole('heading', { name: 'Answer quality' })).not.toBeInTheDocument()
+  })
+
   it('names each run\'s retrieval mode in the picker and the run line', async () => {
     const reranked = makeReport('20270101T120000Z', {}, { retrieval: 'rrf_rerank' })
     server.use(

@@ -1,7 +1,15 @@
 import { useEffect, useState } from 'react'
 import { getEvalRun, listEvalRuns } from '../api/client'
 import { RETRIEVAL_LABELS } from '../api/types'
-import type { Category, ItemResult, MetricSet, RunReport, RunSummary } from '../api/types'
+import type {
+  Category,
+  ItemResult,
+  JudgeMetric,
+  JudgeSummary,
+  MetricSet,
+  RunReport,
+  RunSummary,
+} from '../api/types'
 import { useUnauthorizedRedirect } from '../auth/useUnauthorizedRedirect'
 
 const CATEGORIES: { key: Category; label: string }[] = [
@@ -73,6 +81,46 @@ function Figure({ label, value, alarm }: { label: string; value: string; alarm?:
   )
 }
 
+const JUDGE_METRICS: { key: JudgeMetric; label: string }[] = [
+  { key: 'faithfulness', label: 'Faithfulness' },
+  { key: 'answer_accuracy', label: 'Answer accuracy' },
+  { key: 'response_relevancy', label: 'Response relevancy' },
+]
+
+function AnswerQuality({ judge, model }: { judge: JudgeSummary; model: string | null }) {
+  const cal = judge.calibration
+  const unscored = JUDGE_METRICS.filter((m) => judge.missing[m.key] > 0)
+  return (
+    <>
+      <h2 className="mt-10 font-serif text-xl font-semibold text-ink">Answer quality</h2>
+      <p className="mt-1 max-w-[68ch] text-sm text-muted">
+        {`Judged by ${model ?? 'an unnamed model'} over ${judge.n_judged} answered questions.`}
+      </p>
+      <p className="mt-1 max-w-[68ch] text-sm text-muted">
+        {cal
+          ? `Judge agrees with your labels on ${pct(cal.agreement)} of ${cal.n - cal.judge_missing} answers.`
+          : 'Judge not calibrated yet.'}
+      </p>
+      <ul aria-label="Answer quality" className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {JUDGE_METRICS.map((m) => (
+          <Figure key={m.key} label={m.label} value={pct(judge[m.key])} />
+        ))}
+      </ul>
+      {unscored.length > 0 && (
+        <p className="mt-3 text-sm text-muted">
+          {unscored
+            .map((m) => {
+              const n = judge.missing[m.key]
+              return `${n} ${n === 1 ? 'answer' : 'answers'} could not be scored for ${m.label.toLowerCase()}`
+            })
+            .join('; ')}
+          .
+        </p>
+      )}
+    </>
+  )
+}
+
 function CategoryRow({ label, metrics }: { label: string; metrics: MetricSet | undefined }) {
   const n = metrics?.n ?? 0
   const cell = 'py-2 pr-4 text-right tabular-nums'
@@ -111,6 +159,11 @@ function Failure({ item }: { item: ItemResult }) {
             {`${ROLE_LABELS[item.role] ?? item.role}, ${CATEGORY_LABEL[item.category] ?? item.category}: ${failureReasons(item).join('; ')}`}
           </span>
         </summary>
+        {item.judge && (
+          <p className="border-t border-rule px-4 py-3 text-sm text-ink">
+            {`Judge: faithfulness ${pct(item.judge.faithfulness)}, answer accuracy ${pct(item.judge.answer_accuracy)}, relevancy ${pct(item.judge.response_relevancy)}`}
+          </p>
+        )}
         <div className="grid gap-6 border-t border-rule px-4 py-4 md:grid-cols-2">
           <section aria-label="Expected">
             <h3 className="text-sm font-semibold text-ink">Expected</h3>
@@ -277,6 +330,8 @@ export function EvaluationPage() {
               </>
             )}
           </ul>
+
+          {summary.judge && <AnswerQuality judge={summary.judge} model={report.config.judge_model} />}
 
           <h2 className="mt-10 font-serif text-xl font-semibold text-ink">By category</h2>
           <table className="mt-3 w-full border-collapse text-left text-sm">

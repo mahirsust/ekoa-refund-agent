@@ -91,6 +91,35 @@ export interface Latency {
   p95_ms: number
 }
 
+export interface JudgeScores {
+  faithfulness: number | null
+  statements: { statement: string; supported: boolean }[]
+  answer_accuracy: number | null
+  response_relevancy: number | null
+}
+
+export type JudgeMetric = 'faithfulness' | 'answer_accuracy' | 'response_relevancy'
+
+export interface CalibrationSummary {
+  created_at: string
+  judge_model: string
+  labels_sha256: string
+  n: number
+  agreement: number
+  judge_yes_human_no: number
+  judge_no_human_yes: number
+  judge_missing: number
+}
+
+export interface JudgeSummary {
+  n_judged: number
+  faithfulness: number | null
+  answer_accuracy: number | null
+  response_relevancy: number | null
+  missing: Record<JudgeMetric, number>
+  calibration: CalibrationSummary | null
+}
+
 export interface RunSummary {
   run_id: string
   created_at: string
@@ -102,6 +131,7 @@ export interface RunSummary {
   ndcg_at_5: number
   acl_leaks: number
   has_answers: boolean
+  has_judge?: boolean
 }
 
 export interface RetrievedRow {
@@ -138,8 +168,10 @@ export interface ItemResult {
     cited_doc_ids: string[]
     refusal_correct: boolean
     cites_ok: boolean
+    text?: string | null
   } | null
   failed: boolean
+  judge?: JudgeScores | null
 }
 
 export interface RunReport {
@@ -163,6 +195,7 @@ export interface RunReport {
     stale_hits: number
     answers: AnswerSummary | null
     latency?: Latency | null
+    judge?: JudgeSummary | null
   }
   items: ItemResult[]
 }

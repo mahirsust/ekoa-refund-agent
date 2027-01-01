@@ -337,3 +337,74 @@ def test_cli_all_writes_five_reports(
     assert tuple(r.config.retrieval for r in reports) == RETRIEVAL_MODES
     out = capsys.readouterr().out
     assert any(line.startswith("| Hybrid + rerank |") for line in out.splitlines())
+
+
+def _judge_script(n_items: int) -> list[str]:
+    """What a judge says for each answered item, in judge_item's call order."""
+    one = [
+        '{"statements": [{"statement": "s", "supported": true}]}',
+        '{"rating": 2}',
+        '{"rating": 2}',
+        '{"questions": ["a", "b", "c"]}',
+    ]
+    return one * n_items
+
+
+def test_judge_mode_with_fake_judge(qdrant: QdrantClient, collection: str, tmp_path: Path) -> None:
+    chat = FakeChat(
+        ["Thirty days [1].", "A photo [1].", "Only unactivated [1].", NOT_FOUND, NOT_FOUND]
+    )
+    judge = FakeChat(_judge_script(3))
+
+    report = _run(qdrant, collection, tmp_path, chat=chat, judge=judge)
+
+    judged = {i.id: i.judge for i in report.items}
+    assert all(judged[i] is not None for i in ("mini-sf-1", "mini-id-1", "mini-pa-1"))
+    assert judged["mini-un-1"] is None
+    assert judged["mini-pr-1"] is None
+    summary = report.summary.judge
+    assert summary is not None
+    assert summary.n_judged == 3
+    assert summary.faithfulness == 1.0
+    assert summary.answer_accuracy == 1.0
+    assert summary.missing == {"faithfulness": 0, "answer_accuracy": 0, "response_relevancy": 0}
+    assert summary.calibration is None
+    sf = next(i for i in report.items if i.id == "mini-sf-1")
+    assert sf.answer is not None
+    assert sf.answer.text == "Thirty days [1]."
+    # the judge saw the answer and the sources the answer step was given
+    first_user = next(m["content"] for m in judge.calls[0][0] if m["role"] == "user")
+    assert "Thirty days [1]." in first_user
+    assert sf.retrieved[0].text in first_user
+
+
+def test_declined_items_not_judged(qdrant: QdrantClient, collection: str, tmp_path: Path) -> None:
+    chat = FakeChat([NOT_FOUND, "A photo [1].", "Only unactivated [1].", NOT_FOUND, NOT_FOUND])
+    judge = FakeChat(_judge_script(2))
+
+    report = _run(qdrant, collection, tmp_path, chat=chat, judge=judge)
+
+    sf = next(i for i in report.items if i.id == "mini-sf-1")
+    assert sf.judge is None
+    assert len(judge.calls) == 8
+    assert report.summary.judge is not None
+    assert report.summary.judge.n_judged == 2
+
+
+def test_no_judge_means_no_judge_summary(
+    qdrant: QdrantClient, collection: str, tmp_path: Path
+) -> None:
+    report = _run(qdrant, collection, tmp_path)
+
+    assert report.summary.judge is None
+    assert all(i.judge is None for i in report.items)
+
+
+def test_cli_judge_requires_answers(capsys: pytest.CaptureFixture[str]) -> None:
+    from app.eval.run import main
+
+    with pytest.raises(SystemExit) as exc:
+        main(["--judge", "--corpus", "nothing-matches-*.pdf"])
+
+    assert exc.value.code == 2
+    assert "--answers" in capsys.readouterr().err

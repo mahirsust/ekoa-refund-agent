@@ -2,13 +2,14 @@
 
 CLI (from the repo root): uv run python -m app.eval.run [--answers] [--k 3,5,10]
                                  [--golden PATH] [--corpus GLOB] [--gate PATH]
-                                 [--retrieval MODE|all]
+                                 [--retrieval MODE|all] [--judge]
 
 Retrieval uses the app's own `search`. `--answers` also runs the answer step on
 the top 5 chunks and checks refusals and cited documents: rule checks, no judge model.
 `--gate` checks the run against thresholds (as CI does) and exits 1 on any breach.
 `--retrieval` picks the retrieval mode (default: the app's); `all` runs the five modes, one
-report each, and prints the ablation table.
+report each, and prints the ablation table. `--judge` (with `--answers`) scores each
+answered item's faithfulness, answer accuracy and relevancy with the local judge model.
 """
 
 import argparse
@@ -24,6 +25,7 @@ from pathlib import Path
 from qdrant_client import QdrantClient
 
 from app.core.config import REPO_ROOT
+from app.eval.calibrate import CALIBRATION_DIR, LABELS_PATH, latest_calibration
 from app.eval.gate import Gate, check_gate, load_gate
 from app.eval.golden import (
     Category,
@@ -33,6 +35,7 @@ from app.eval.golden import (
     load_golden,
     resolve_passages,
 )
+from app.eval.judge import JudgeScores, judge_item, source_text
 from app.eval.metrics import (
     acl_leaks,
     chunk_relevance,
@@ -50,6 +53,7 @@ from app.eval.report import (
     ExpectedPassage,
     ItemMetrics,
     ItemResult,
+    JudgeSummary,
     Latency,
     MetricSet,
     RetrievedRow,
@@ -138,6 +142,24 @@ def _latency(times_ms: list[float]) -> Latency | None:
     return Latency(p50_ms=_nearest_rank(times_ms, 0.5), p95_ms=_nearest_rank(times_ms, 0.95))
 
 
+def _mean(values: list[float]) -> float | None:
+    return statistics.fmean(values) if values else None
+
+
+def _judge_summary(scores: list[JudgeScores]) -> JudgeSummary:
+    def present(metric: str) -> list[float]:
+        return [v for s in scores if (v := getattr(s, metric)) is not None]
+
+    metrics = ("faithfulness", "answer_accuracy", "response_relevancy")
+    return JudgeSummary(
+        n_judged=len(scores),
+        faithfulness=_mean(present("faithfulness")),
+        answer_accuracy=_mean(present("answer_accuracy")),
+        response_relevancy=_mean(present("response_relevancy")),
+        missing={m: len(scores) - len(present(m)) for m in metrics},
+    )
+
+
 def _rate(values: list[bool]) -> float | None:
     return statistics.fmean(values) if values else None
 
@@ -151,6 +173,7 @@ def _answer(chat: ChatModel, item: GoldenItem, top: list[RetrievedChunk]) -> Ans
         cited_doc_ids=cited,
         refusal_correct=answer.declined != item.answerable,
         cites_ok=set(item.must_cite) <= set(cited) if item.answerable else True,
+        text=answer.text,
     )
 
 
@@ -164,6 +187,7 @@ def run_eval(
     *,
     chat: ChatModel | None = None,
     reranker: Reranker | None = None,
+    judge: ChatModel | None = None,
     now: datetime | None = None,
 ) -> RunReport:
     ks = sorted(config.k_values)
@@ -198,6 +222,15 @@ def run_eval(
             ideal = [r for r in (chunk_relevance(c, spans) for c in corpus_chunks) if r > 0]
             metrics = _item_metrics(retrieved, rels, spans, ideal, ks)
         answer = _answer(chat, item, hits[:ANSWER_K]) if chat is not None else None
+        judged = None
+        if judge is not None and item.answerable and answer is not None and not answer.declined:
+            sources = [
+                source_text(h.chunk.doc_id, h.chunk.version, h.chunk.clause_id, h.chunk.text)
+                for h in hits[:ANSWER_K]
+            ]
+            judged = judge_item(
+                judge, embedder, item.question, answer.text or "", item.reference_answer, sources
+            )
         leaks = acl_leaks(retrieved, item.role)
         failed = (
             (metrics is not None and metrics.hit[FAIL_K] == 0)
@@ -241,6 +274,7 @@ def run_eval(
                 answer=answer,
                 failed=failed,
                 retrieval_ms=retrieval_ms,
+                judge=judged,
             )
         )
 
@@ -276,6 +310,9 @@ def run_eval(
             stale_hits=sum(r.stale_hits for r in results),
             answers=answers,
             latency=_latency([r.retrieval_ms for r in results if r.retrieval_ms is not None]),
+            judge=None
+            if judge is None
+            else _judge_summary([r.judge for r in results if r.judge is not None]),
         ),
         items=results,
     )
@@ -336,12 +373,26 @@ def _print_summary(report: RunReport, path: Path) -> None:
             f"false refusals {_pct(a.false_refusal_rate)}  "
             f"cite match {_pct(a.cite_match_rate)}"
         )
+    if s.judge is not None:
+        j = s.judge
+        missing = ", ".join(f"{m} {n}" for m, n in j.missing.items() if n) or "none"
+        print(
+            f"Judged {j.n_judged} answers with {report.config.judge_model}: "
+            f"faithfulness {_pct(j.faithfulness)}  answer accuracy {_pct(j.answer_accuracy)}  "
+            f"relevancy {_pct(j.response_relevancy)} | not scored: {missing}"
+        )
+        cal = j.calibration
+        print(
+            "Judge not calibrated"
+            if cal is None
+            else f"Judge calibration: {cal.agreement:.0%} agreement on {cal.n} labels"
+        )
     print(f"Failed: {', '.join(r.id for r in report.items if r.failed) or 'none'}")
 
 
 def main(argv: list[str]) -> int:
     from app.core import config as app_config
-    from app.llm.factory import get_chat, get_embedder, get_reranker
+    from app.llm.factory import get_chat, get_embedder, get_judge, get_reranker
 
     parser = argparse.ArgumentParser(prog="python -m app.eval.run")
     parser.add_argument("--answers", action="store_true", help="also run the answer step")
@@ -354,7 +405,12 @@ def main(argv: list[str]) -> int:
         choices=[*RETRIEVAL_MODES, "all"],
         help="retrieval mode (default: the app's RETRIEVAL_MODE); 'all' runs every mode",
     )
+    parser.add_argument(
+        "--judge", action="store_true", help="score answers with the judge model (needs --answers)"
+    )
     args = parser.parse_args(argv)
+    if args.judge and not args.answers:
+        parser.error("--judge needs --answers: only generated answers can be judged")
 
     gate: Gate | None = None
     if args.gate is not None:
@@ -376,6 +432,7 @@ def main(argv: list[str]) -> int:
     embedder = get_embedder(settings)
     reranker = get_reranker(settings) if "rrf_rerank" in modes else None
     chat = get_chat(settings) if args.answers else None
+    judge = get_judge(settings) if args.judge else None
     started = datetime.now(UTC)
 
     reports: list[RunReport] = []
@@ -386,15 +443,20 @@ def main(argv: list[str]) -> int:
             chat_model=settings.chat_model if args.answers else None,
             retrieval=mode,
             reranker_model=settings.reranker_model if mode == "rrf_rerank" else None,
+            judge_model=settings.judge_model if args.judge else None,
             prefetch_limit=PREFETCH_LIMIT,
             k_values=args.k,
             collection=collection,
         )
         report = run_eval(
             client, collection, embedder, args.golden, corpus, run_config,
-            chat=chat, reranker=reranker,
+            chat=chat, reranker=reranker, judge=judge,
             now=started + timedelta(seconds=i),  # distinct run IDs for the modes of one run
         )  # fmt: skip
+        if report.summary.judge is not None:
+            report.summary.judge.calibration = latest_calibration(
+                CALIBRATION_DIR, settings.judge_model, LABELS_PATH
+            )
         _print_summary(report, write_report(report, settings.eval_reports_dir))
         reports.append(report)
         if gate is not None:

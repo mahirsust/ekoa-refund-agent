@@ -64,6 +64,11 @@ Write them as a person asking about company refund policy would.
 Reply as JSON: {"questions": ["...", "...", "..."]}"""
 
 
+def source_text(doc_id: str, version: str, clause_id: str, text: str) -> str:
+    """One source as the judge sees it: where it is from, then its text."""
+    return f"{doc_id} {version} {clause_id}\n{text}"
+
+
 def _ask[T: BaseModel](judge: ChatModel, system: str, user: str, model: type[T]) -> T | None:
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     for _ in range(ATTEMPTS):

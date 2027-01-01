@@ -7,6 +7,7 @@ from typing import Self
 
 from pydantic import BaseModel
 
+from app.eval.judge import JudgeScores
 from app.rag.models import RetrievalMode
 
 RUN_ID_PATTERN = r"^\d{8}T\d{6}Z$"
@@ -54,6 +55,29 @@ class Latency(BaseModel):
     p95_ms: float
 
 
+class CalibrationSummary(BaseModel):
+    """How often the judge's faithfulness verdict matches the user's hand labels. The judge
+    calls an answer faithful when every statement is supported (faithfulness 1.0)."""
+
+    created_at: str
+    judge_model: str
+    labels_sha256: str
+    n: int  # labelled answers
+    agreement: float  # over labelled answers the judge scored
+    judge_yes_human_no: int
+    judge_no_human_yes: int
+    judge_missing: int  # labelled answers the judge could not score
+
+
+class JudgeSummary(BaseModel):
+    n_judged: int  # answerable items that were answered
+    faithfulness: float | None  # means over the items that have the score
+    answer_accuracy: float | None
+    response_relevancy: float | None
+    missing: dict[str, int]  # per metric: judged items the judge could not score
+    calibration: CalibrationSummary | None = None
+
+
 class Summary(BaseModel):
     overall: MetricSet
     by_category: dict[str, MetricSet]
@@ -61,6 +85,7 @@ class Summary(BaseModel):
     stale_hits: int
     answers: AnswerSummary | None
     latency: Latency | None = None
+    judge: JudgeSummary | None = None
 
 
 class RetrievedRow(BaseModel):
@@ -94,6 +119,7 @@ class AnswerOutcome(BaseModel):
     cited_doc_ids: list[str]
     refusal_correct: bool
     cites_ok: bool
+    text: str | None = None  # the answer as generated; None in reports from before it was kept
 
 
 class ItemResult(BaseModel):
@@ -110,6 +136,7 @@ class ItemResult(BaseModel):
     answer: AnswerOutcome | None
     failed: bool
     retrieval_ms: float | None = None
+    judge: JudgeScores | None = None
 
 
 class RunReport(BaseModel):
@@ -134,6 +161,7 @@ class RunSummary(BaseModel):
     ndcg_at_5: float
     acl_leaks: int
     has_answers: bool
+    has_judge: bool = False
 
     @classmethod
     def of(cls, report: RunReport) -> Self:
@@ -149,4 +177,5 @@ class RunSummary(BaseModel):
             ndcg_at_5=overall.ndcg.get(5, 0.0),
             acl_leaks=report.summary.acl_leaks,
             has_answers=report.summary.answers is not None,
+            has_judge=report.summary.judge is not None,
         )

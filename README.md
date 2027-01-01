@@ -197,3 +197,5 @@ Recall@5 by question type:
 - **Dense search alone beats the hybrid on this corpus:** better MRR (0.92 against 0.83) and nDCG, and slightly better recall. BM25 adds little here: dense search alone already finds every exact clause number (recall@5 100%).
 - **BM25 alone** is the fastest and the weakest, especially on multi-hop questions (58%).
 - All five setups had 0 ACL leaks and 0 stale hits. The golden set is still unreviewed (see above), and 30 answerable questions is a small sample: one question moves recall@5 by about 3 points.
+
+**The app keeps Hybrid (RRF) as its default.** The reranker was to become the default only if it beat RRF on recall@5 and MRR, lowered no question type's recall@5, and added no more than about 3 s per question. It wins on recall and MRR, but adds about 4 s (p95) and lowers superseded-version recall. To try it, set `RETRIEVAL_MODE=rrf_rerank` in `.env`; the model (`BAAI/bge-reranker-v2-m3-int8`, about 0.6 GB) downloads on the first reranked question.

@@ -3,6 +3,7 @@
 import hashlib
 import math
 import random
+import re
 from typing import Any
 
 
@@ -37,3 +38,15 @@ class FakeChat:
         if not self._responses:
             raise AssertionError(f"FakeChat exhausted after {len(self.calls) - 1} responses")
         return self._responses.pop(0)
+
+
+class FakeReranker:
+    """Scores a text by how many distinct query words it contains; records every call."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, list[str]]] = []
+
+    def rerank(self, query: str, texts: list[str]) -> list[float]:
+        self.calls.append((query, list(texts)))
+        words = set(re.findall(r"\w+", query.lower()))
+        return [float(len(words & set(re.findall(r"\w+", t.lower())))) for t in texts]

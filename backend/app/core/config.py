@@ -5,6 +5,8 @@ from typing import Literal
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.rag.models import RetrievalMode
+
 # backend/app/core/config.py -> repo root
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -21,6 +23,8 @@ class Settings(BaseSettings):
     embed_dim: int = 1024
     llm_provider: Literal["ollama", "fake"] = "ollama"
     collection: str = "ekoa_chunks"
+    retrieval_mode: RetrievalMode = "rrf"
+    reranker_model: str = "BAAI/bge-reranker-v2-m3-int8"
     # HS256 needs at least 32 bytes of key (RFC 7518 §3.2).
     jwt_secret: str = Field(min_length=32)
     jwt_ttl_minutes: int = 480

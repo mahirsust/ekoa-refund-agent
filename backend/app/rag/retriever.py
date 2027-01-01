@@ -5,6 +5,7 @@ from qdrant_client import QdrantClient, models
 from app.llm.base import Embedder
 from app.rag.models import Chunk, RetrievalMode
 from app.rag.qdrant_store import BM25_MODEL, DENSE, SPARSE, qdrant_errors
+from app.rag.reranker import Reranker
 
 
 @dataclass(frozen=True)
@@ -23,7 +24,7 @@ def access_filter(role: str) -> models.Filter:
     )
 
 
-_FUSION = {"rrf": models.Fusion.RRF, "dbsf": models.Fusion.DBSF}
+_FUSION = {"rrf": models.Fusion.RRF, "dbsf": models.Fusion.DBSF, "rrf_rerank": models.Fusion.RRF}
 
 
 def search(
@@ -36,15 +37,18 @@ def search(
     mode: RetrievalMode = "rrf",
     k: int = 5,
     prefetch_limit: int = 20,
+    reranker: Reranker | None = None,
 ) -> list[RetrievedChunk]:
     """Retrieve the top k chunks `role` may see, in one Qdrant request.
 
     `dense` and `bm25` run one query type alone; `rrf` and `dbsf` fuse a dense and a BM25
-    prefetch. The access filter sits inside every query and prefetch, never after fusion:
+    prefetch. `rrf_rerank` takes the RRF top `prefetch_limit` and reorders it with `reranker`.
+    The access filter sits inside every query and prefetch, never after fusion or reranking:
     filtering afterwards would let restricted chunks take top-k slots and then be dropped.
     """
-    if mode == "rrf_rerank":
-        raise NotImplementedError("rrf_rerank needs a reranker")
+    rerank = mode == "rrf_rerank"
+    if rerank and reranker is None:
+        raise ValueError("retrieval mode rrf_rerank needs a reranker")
     with qdrant_errors():
         if not client.collection_exists(name):
             return []  # nothing indexed yet: no sources, so the answer step declines
@@ -74,10 +78,17 @@ def search(
                     ),
                 ],
                 query=models.FusionQuery(fusion=_FUSION[mode]),
-                limit=k,
+                limit=prefetch_limit if rerank else k,
                 with_payload=True,
             )
-    return [
+    hits = [
         RetrievedChunk(chunk=Chunk.model_validate(point.payload), score=point.score)
         for point in response.points
     ]
+    if not rerank or not hits:
+        return hits
+    assert reranker is not None
+    scores = reranker.rerank(query, [f"{h.chunk.header}\n{h.chunk.text}" for h in hits])
+    # sorted() is stable: equal rerank scores keep their fused order.
+    ranked = sorted(zip(hits, scores, strict=True), key=lambda pair: -pair[1])
+    return [RetrievedChunk(chunk=h.chunk, score=score) for h, score in ranked[:k]]

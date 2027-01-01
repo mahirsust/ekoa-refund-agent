@@ -1,9 +1,9 @@
 import pytest
 from qdrant_client import QdrantClient
 
-from app.llm.fake import FakeEmbedder
+from app.llm.fake import FakeEmbedder, FakeReranker
 from app.rag.ingest import ingest_pdf
-from app.rag.models import RetrievalMode
+from app.rag.models import RETRIEVAL_MODES, RetrievalMode
 from app.rag.retriever import search
 from tests.fixtures.policies import FINANCE_ONLY, MINI, MINI_V2_SUPERSEDED, pdf
 
@@ -58,7 +58,7 @@ def test_returns_at_most_k(qdrant: QdrantClient, indexed: str) -> None:
     assert len(_search(qdrant, indexed, "refund", "admin", k=2)) <= 2
 
 
-FUSION_FREE_AND_FUSED: list[RetrievalMode] = ["dense", "bm25", "rrf", "dbsf"]
+ALL_MODES: list[RetrievalMode] = list(RETRIEVAL_MODES)
 
 
 class _NoEmbedder(FakeEmbedder):
@@ -66,11 +66,22 @@ class _NoEmbedder(FakeEmbedder):
         raise AssertionError("bm25 mode must not embed the query")
 
 
-@pytest.mark.parametrize("mode", FUSION_FREE_AND_FUSED)
+@pytest.mark.parametrize("mode", ALL_MODES)
 def test_mode_blocks_restricted(qdrant: QdrantClient, indexed: str, mode: RetrievalMode) -> None:
     query = "chargeback reconciliation"
-    as_employee = search(qdrant, indexed, FakeEmbedder(), query, "employee", mode=mode, k=20)
-    as_finance = search(qdrant, indexed, FakeEmbedder(), query, "finance_manager", mode=mode, k=20)
+    as_employee = search(
+        qdrant, indexed, FakeEmbedder(), query, "employee", mode=mode, k=20, reranker=FakeReranker()
+    )
+    as_finance = search(
+        qdrant,
+        indexed,
+        FakeEmbedder(),
+        query,
+        "finance_manager",
+        mode=mode,
+        k=20,
+        reranker=FakeReranker(),
+    )
 
     # The query does reach the finance-only document, so it is the filter that blocks it.
     assert any(r.chunk.doc_id == "finance-controls-test" for r in as_finance)
@@ -78,19 +89,39 @@ def test_mode_blocks_restricted(qdrant: QdrantClient, indexed: str, mode: Retrie
     assert all(r.chunk.doc_id != "finance-controls-test" for r in as_employee)
 
 
-@pytest.mark.parametrize("mode", FUSION_FREE_AND_FUSED)
+@pytest.mark.parametrize("mode", ALL_MODES)
 def test_mode_hides_superseded(qdrant: QdrantClient, indexed: str, mode: RetrievalMode) -> None:
     results = search(
-        qdrant, indexed, FakeEmbedder(), "legacy grace period 45 days", "employee", mode=mode
+        qdrant,
+        indexed,
+        FakeEmbedder(),
+        "legacy grace period 45 days",
+        "employee",
+        mode=mode,
+        reranker=FakeReranker(),
     )
 
     assert results
     assert all(r.chunk.is_current for r in results)
 
 
-@pytest.mark.parametrize("mode", FUSION_FREE_AND_FUSED)
+@pytest.mark.parametrize("mode", ALL_MODES)
 def test_mode_returns_at_most_k(qdrant: QdrantClient, indexed: str, mode: RetrievalMode) -> None:
-    assert len(search(qdrant, indexed, FakeEmbedder(), "refund", "admin", mode=mode, k=2)) <= 2
+    assert (
+        len(
+            search(
+                qdrant,
+                indexed,
+                FakeEmbedder(),
+                "refund",
+                "admin",
+                mode=mode,
+                k=2,
+                reranker=FakeReranker(),
+            )
+        )
+        <= 2
+    )
 
 
 def test_bm25_mode_finds_exact_clause_id(qdrant: QdrantClient, indexed: str) -> None:
@@ -101,3 +132,40 @@ def test_bm25_mode_finds_exact_clause_id(qdrant: QdrantClient, indexed: str) -> 
 
 def test_bm25_mode_does_not_embed(qdrant: QdrantClient, indexed: str) -> None:
     assert search(qdrant, indexed, _NoEmbedder(), "refund", "employee", mode="bm25")
+
+
+class _Prefers34(FakeReranker):
+    def rerank(self, query: str, texts: list[str]) -> list[float]:
+        super().rerank(query, texts)
+        return [100.0 if "§3.4" in t else 0.0 for t in texts]
+
+
+def test_rerank_reorders_fused_candidates(qdrant: QdrantClient, indexed: str) -> None:
+    r = _Prefers34()
+    results = search(
+        qdrant, indexed, FakeEmbedder(), "refund", "employee", mode="rrf_rerank", k=3, reranker=r
+    )
+
+    assert results[0].chunk.clause_id == "§3.4"
+    assert results[0].score == 100.0
+    ((query, texts),) = r.calls
+    assert query == "refund"
+    assert 0 < len(texts) <= 20
+    assert all(t.split("\n")[0].find("(effective ") > 0 for t in texts)  # header, then text
+
+
+def test_rerank_with_no_candidates_skips_model(qdrant: QdrantClient, collection: str) -> None:
+    r = FakeReranker()
+
+    assert (
+        search(
+            qdrant, collection, FakeEmbedder(), "refund", "employee", mode="rrf_rerank", reranker=r
+        )
+        == []
+    )
+    assert r.calls == []
+
+
+def test_rerank_without_reranker_errors(qdrant: QdrantClient, indexed: str) -> None:
+    with pytest.raises(ValueError, match="reranker"):
+        search(qdrant, indexed, FakeEmbedder(), "refund", "employee", mode="rrf_rerank")

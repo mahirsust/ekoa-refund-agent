@@ -17,6 +17,13 @@ def get_chat(settings: Settings) -> ChatModel:
     return OllamaChat(settings.ollama_host, settings.chat_model)
 
 
+def get_judge(settings: Settings) -> ChatModel:
+    """The eval judge: configured apart from the chat model, so no model grades itself."""
+    if settings.llm_provider == "fake":
+        return FakeChat([])
+    return OllamaChat(settings.ollama_host, settings.judge_model)
+
+
 def get_reranker(settings: Settings) -> Reranker:
     if settings.llm_provider == "fake":
         return FakeReranker()

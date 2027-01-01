@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     qdrant_url: str = "http://localhost:6333"
     ollama_host: str = "http://localhost:11434"
     chat_model: str = "qwen2.5:3b-instruct"
+    # Scores answers in eval runs; a different model family from chat_model.
+    judge_model: str = "llama3.1:8b"
     embed_model: str = "bge-m3"
     embed_dim: int = 1024
     llm_provider: Literal["ollama", "fake"] = "ollama"

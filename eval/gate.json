@@ -1,0 +1,6 @@
+{
+  "acl_leaks_max": 0,
+  "stale_hits_max": 0,
+  "hit_at_5_min": 0.95,
+  "recall_at_5_min": 0.88
+}

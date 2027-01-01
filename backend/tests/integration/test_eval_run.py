@@ -168,3 +168,78 @@ def test_cli_rejects_k_without_5(capsys: pytest.CaptureFixture[str]) -> None:
 
     assert exc.value.code == 2
     assert "include 5" in capsys.readouterr().err
+
+
+def _main_with_gate(
+    qdrant: QdrantClient,
+    collection: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    gate_json: str,
+) -> tuple[int, Path]:
+    from app.core.config import get_settings
+    from app.eval.run import main
+
+    _corpus(tmp_path)
+    reports = tmp_path / "reports"
+    gate = tmp_path / "gate.json"
+    gate.write_text(gate_json, encoding="utf-8")
+    settings = get_settings().model_copy(
+        update={"collection": collection, "eval_reports_dir": reports}
+    )
+    monkeypatch.setattr("app.core.config.get_settings", lambda: settings)
+    try:
+        code = main(
+            [
+                "--golden", str(GOLDEN_MINI),
+                "--corpus", str(tmp_path / "*.pdf"),
+                "--gate", str(gate),
+            ]
+        )  # fmt: skip
+    finally:
+        if qdrant.collection_exists(f"{collection}_eval"):
+            qdrant.delete_collection(f"{collection}_eval")
+    return code, reports
+
+
+def test_cli_gate_pass_exits_0(
+    qdrant: QdrantClient,
+    collection: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    gate = '{"acl_leaks_max": 0, "stale_hits_max": 0, "hit_at_5_min": 0.0, "recall_at_5_min": 0.0}'
+    code, _ = _main_with_gate(qdrant, collection, tmp_path, monkeypatch, gate)
+
+    assert code == 0
+    assert "Gate: passed" in capsys.readouterr().out
+
+
+def test_cli_gate_breach_exits_1(
+    qdrant: QdrantClient,
+    collection: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    gate = '{"acl_leaks_max": 0, "stale_hits_max": 0, "hit_at_5_min": 1.01, "recall_at_5_min": 0.0}'
+    code, reports = _main_with_gate(qdrant, collection, tmp_path, monkeypatch, gate)
+
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "Gate: failed" in out
+    assert any(line.strip().startswith("hit@5 ") for line in out.splitlines())
+    assert len(list(reports.glob("*.json"))) == 1  # the report is still written
+
+
+def test_cli_bad_gate_file_exits_2_before_running(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from app.eval.run import main
+
+    gate = tmp_path / "gate.json"
+    gate.write_text('{"hit_at_5_min": 0.9}', encoding="utf-8")
+
+    assert main(["--gate", str(gate), "--corpus", str(tmp_path / "none-*.pdf")]) == 2
+    assert "gate.json" in capsys.readouterr().err

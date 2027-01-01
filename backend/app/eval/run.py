@@ -1,10 +1,11 @@
 """Run the golden set against a freshly built collection and write a JSON report.
 
 CLI (from the repo root): uv run python -m app.eval.run [--answers] [--k 3,5,10]
-                                 [--golden PATH] [--corpus GLOB]
+                                 [--golden PATH] [--corpus GLOB] [--gate PATH]
 
 Retrieval uses the app's own `hybrid_search`. `--answers` also runs the answer step on
 the top 5 chunks and checks refusals and cited documents: rule checks, no judge model.
+`--gate` checks the run against thresholds (as CI does) and exits 1 on any breach.
 """
 
 import argparse
@@ -18,6 +19,7 @@ from pathlib import Path
 from qdrant_client import QdrantClient
 
 from app.core.config import REPO_ROOT
+from app.eval.gate import Gate, check_gate, load_gate
 from app.eval.golden import (
     Category,
     GoldenItem,
@@ -278,7 +280,16 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--k", type=_k_values, default=[3, 5, 10], help="default: 3,5,10")
     parser.add_argument("--golden", type=Path, default=GOLDEN_PATH)
     parser.add_argument("--corpus", default=CORPUS_GLOB, help="glob of corpus PDFs")
+    parser.add_argument("--gate", type=Path, help="thresholds file, e.g. eval/gate.json")
     args = parser.parse_args(argv)
+
+    gate: Gate | None = None
+    if args.gate is not None:
+        try:
+            gate = load_gate(args.gate)
+        except ValueError as exc:
+            print(exc, file=sys.stderr)
+            return 2
 
     settings = app_config.get_settings()
     corpus = [Path(p) for p in glob.glob(args.corpus)]
@@ -321,6 +332,13 @@ def main(argv: list[str]) -> int:
             f"cite match {_pct(a.cite_match_rate)}"
         )
     print(f"Failed: {', '.join(r.id for r in report.items if r.failed) or 'none'}")
+    if gate is not None:
+        breaches = check_gate(s, gate)
+        print("Gate: failed" if breaches else "Gate: passed")
+        for line in breaches:
+            print(f"  {line}")
+        if breaches:
+            return 1
     return 0
 
 

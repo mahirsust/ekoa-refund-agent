@@ -90,17 +90,24 @@ const itemMetrics = (hit5: number, mrr: number): Omit<MetricSet, 'n'> => {
 
 const EMPTY: MetricSet = { n: 0, hit: {}, precision: {}, recall: {}, ndcg: {}, mrr: 0 }
 
-export function makeReport(runId: string, overrides: Partial<RunReport['summary']> = {}): RunReport {
+export function makeReport(
+  runId: string,
+  overrides: Partial<RunReport['summary']> = {},
+  config: Partial<RunReport['config']> = {},
+): RunReport {
   return {
     run_id: runId,
     created_at: `${runId.slice(0, 4)}-${runId.slice(4, 6)}-${runId.slice(6, 8)}T12:00:00+00:00`,
     config: {
       embed_model: 'bge-m3',
       chat_model: 'qwen2.5:3b-instruct',
-      fusion: 'rrf',
+      retrieval: 'rrf',
+      reranker_model: null,
+      judge_model: null,
       prefetch_limit: 20,
       k_values: [3, 5, 10],
       collection: 'ekoa_chunks_eval',
+      ...config,
     },
     inputs: { golden_sha256: '0'.repeat(64), corpus_sha256: {} },
     summary: {
@@ -182,6 +189,7 @@ export const summaryOf = (r: RunReport): RunSummary => ({
   run_id: r.run_id,
   created_at: r.created_at,
   n_items: r.items.length,
+  retrieval: r.config.retrieval,
   hit_at_5: r.summary.overall.hit['5'],
   recall_at_5: r.summary.overall.recall['5'],
   mrr: r.summary.overall.mrr,

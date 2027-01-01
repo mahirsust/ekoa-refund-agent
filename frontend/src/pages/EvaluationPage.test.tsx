@@ -14,6 +14,41 @@ function figure(label: string): string {
 }
 
 describe('EvaluationPage', () => {
+  it('names each run\'s retrieval mode in the picker and the run line', async () => {
+    const reranked = makeReport('20270101T120000Z', {}, { retrieval: 'rrf_rerank' })
+    server.use(
+      http.get('*/api/eval/runs', () => HttpResponse.json([summaryOf(reranked), summaryOf(latestRun)])),
+      http.get('*/api/eval/runs/:runId', ({ params }) =>
+        HttpResponse.json(params.runId === reranked.run_id ? reranked : latestRun),
+      ),
+    )
+    renderWithSession(<AppRoutes />, { role: 'admin', route: '/evaluation' })
+
+    expect(await screen.findByRole('option', { name: /Hybrid \+ rerank$/ })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: /Hybrid \(RRF\)$/ })).toBeInTheDocument()
+    expect(await screen.findByText(/Hybrid \+ rerank retrieval/)).toBeInTheDocument()
+  })
+
+  it('shows p95 retrieval latency when the run has it', async () => {
+    const timed = makeReport('20270101T120000Z', { latency: { p50_ms: 80, p95_ms: 120.4 } })
+    server.use(
+      http.get('*/api/eval/runs', () => HttpResponse.json([summaryOf(timed)])),
+      http.get('*/api/eval/runs/:runId', () => HttpResponse.json(timed)),
+    )
+    renderWithSession(<AppRoutes />, { role: 'admin', route: '/evaluation' })
+    await screen.findByText(/bge-m3/)
+
+    expect(figure('p95 retrieval')).toBe('120 ms')
+  })
+
+  it('shows no latency figure for runs without it', async () => {
+    renderWithSession(<AppRoutes />, { role: 'admin', route: '/evaluation' })
+    await screen.findByText(/bge-m3/)
+
+    expect(screen.queryByText('p95 retrieval')).not.toBeInTheDocument()
+    expect(screen.getByText(/Hybrid \(RRF\) retrieval/)).toBeInTheDocument()
+  })
+
   it('shows the latest run headline numbers', async () => {
     renderWithSession(<AppRoutes />, { role: 'admin', route: '/evaluation' })
 

@@ -76,10 +76,26 @@ export interface AnswerSummary {
   cite_match_rate: number | null
 }
 
+export type RetrievalMode = 'dense' | 'bm25' | 'rrf' | 'dbsf' | 'rrf_rerank'
+
+export const RETRIEVAL_LABELS: Record<RetrievalMode, string> = {
+  dense: 'Dense only',
+  bm25: 'BM25 only',
+  rrf: 'Hybrid (RRF)',
+  dbsf: 'Hybrid (DBSF)',
+  rrf_rerank: 'Hybrid + rerank',
+}
+
+export interface Latency {
+  p50_ms: number
+  p95_ms: number
+}
+
 export interface RunSummary {
   run_id: string
   created_at: string
   n_items: number
+  retrieval: RetrievalMode
   hit_at_5: number
   recall_at_5: number
   mrr: number
@@ -132,7 +148,9 @@ export interface RunReport {
   config: {
     embed_model: string
     chat_model: string | null
-    fusion: string
+    retrieval: RetrievalMode
+    reranker_model: string | null
+    judge_model: string | null
     prefetch_limit: number
     k_values: number[]
     collection: string
@@ -144,6 +162,7 @@ export interface RunReport {
     acl_leaks: number
     stale_hits: number
     answers: AnswerSummary | null
+    latency?: Latency | null
   }
   items: ItemResult[]
 }

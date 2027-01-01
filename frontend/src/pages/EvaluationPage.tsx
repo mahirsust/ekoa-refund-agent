@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getEvalRun, listEvalRuns } from '../api/client'
+import { RETRIEVAL_LABELS } from '../api/types'
 import type { Category, ItemResult, MetricSet, RunReport, RunSummary } from '../api/types'
 import { useUnauthorizedRedirect } from '../auth/useUnauthorizedRedirect'
 
@@ -230,7 +231,7 @@ export function EvaluationPage() {
             >
               {runs.map((r) => (
                 <option key={r.run_id} value={r.run_id}>
-                  {runOption(r.run_id)}
+                  {`${runOption(r.run_id)}, ${RETRIEVAL_LABELS[r.retrieval]}`}
                 </option>
               ))}
             </select>
@@ -254,7 +255,7 @@ export function EvaluationPage() {
       {report && summary && (
         <>
           <p className="mt-6 max-w-[80ch] text-sm text-muted">
-            {`Run on ${runDate(report.run_id)} with ${report.config.embed_model} embeddings`}
+            {`Run on ${runDate(report.run_id)} with ${report.config.embed_model} embeddings, ${RETRIEVAL_LABELS[report.config.retrieval]} retrieval`}
             {report.config.chat_model ? ` and ${report.config.chat_model} answers` : ''}
             {`, k = ${report.config.k_values.join(', ')}, over ${report.items.length} questions (${summary.overall.n} answerable).`}
           </p>
@@ -266,6 +267,9 @@ export function EvaluationPage() {
             <Figure label="nDCG@5" value={dec(summary.overall.ndcg['5'])} />
             <Figure label="ACL leaks" value={String(summary.acl_leaks)} alarm={summary.acl_leaks > 0} />
             <Figure label="Stale hits" value={String(summary.stale_hits)} />
+            {summary.latency && (
+              <Figure label="p95 retrieval" value={`${Math.round(summary.latency.p95_ms)} ms`} />
+            )}
             {summary.answers && (
               <>
                 <Figure label="Correct refusals" value={pct(summary.answers.correct_refusal_rate)} />

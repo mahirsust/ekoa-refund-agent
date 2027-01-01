@@ -1,0 +1,132 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  OLLAMA_VERSION: "0.40.26"
+
+jobs:
+  backend:
+    name: Backend, and the retrieval gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      qdrant:
+        image: qdrant/qdrant:v1.20.4
+        ports:
+          - 6333:6333
+    env:
+      # A throwaway value: CI issues no real tokens. Settings require 32+ characters.
+      JWT_SECRET: ci-only-throwaway-secret-not-used-anywhere-else
+      QDRANT_URL: http://localhost:6333
+      OLLAMA_HOST: http://localhost:11434
+      OLLAMA_MODELS: ${{ github.workspace }}/.cache/ollama-models
+      FASTEMBED_CACHE_PATH: ${{ github.workspace }}/.cache/fastembed
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: "0.11.7"
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Ruff
+        run: uv run ruff check
+
+      - name: Ruff format
+        run: uv run ruff format --check
+
+      - name: Mypy
+        run: uv run mypy
+
+      - name: Tests (fake LLM, real Qdrant)
+        run: uv run pytest -q
+
+      - name: Cache Ollama
+        uses: actions/cache@v6
+        with:
+          path: ~/ollama-dist
+          key: ollama-bin-${{ env.OLLAMA_VERSION }}
+
+      - name: Cache Ollama models
+        uses: actions/cache@v6
+        with:
+          path: .cache/ollama-models
+          key: ollama-models-bge-m3-v1
+
+      - name: Cache fastembed models
+        uses: actions/cache@v6
+        with:
+          path: .cache/fastembed
+          key: fastembed-bm25-v1
+
+      - name: Install and start Ollama, pull bge-m3
+        run: |
+          if [ ! -x ~/ollama-dist/bin/ollama ]; then
+            mkdir -p ~/ollama-dist
+            curl -fsSL "https://github.com/ollama/ollama/releases/download/v${OLLAMA_VERSION}/ollama-linux-amd64.tar.zst" \
+              | tar --zstd -x -f - -C ~/ollama-dist
+          fi
+          ~/ollama-dist/bin/ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          for _ in $(seq 1 60); do
+            curl -sf "$OLLAMA_HOST/api/version" > /dev/null && break
+            sleep 1
+          done
+          curl -sf "$OLLAMA_HOST/api/version"
+          ~/ollama-dist/bin/ollama pull bge-m3
+
+      - name: Retrieval gate (real bge-m3 embeddings)
+        env:
+          LLM_PROVIDER: ollama
+        run: uv run python -m app.eval.run --gate eval/gate.json
+
+      - name: Upload the evaluation report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: eval-report
+          path: eval/reports/
+          if-no-files-found: ignore
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22.19.0"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Tests
+        run: npx vitest run
+
+      - name: Build
+        run: npm run build

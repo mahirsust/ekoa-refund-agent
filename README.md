@@ -1,5 +1,7 @@
 # Enterprise Knowledge & Operations Agent (EKOA): Policy-grounded refund agent
 
+[![CI](https://github.com/mahirsust/ekoa-refund-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/mahirsust/ekoa-refund-agent/actions/workflows/ci.yml)
+
 The Enterprise Knowledge & Operations Agent (EKOA) answers refund-policy questions from company documents and turns refund requests into policy-checked, human-approved ERP actions.
 
 > **Status:** slice 1 is done: cited answers to policy questions, filtered by role, with Admin upload. Slice 2 adds the evaluation: six policy PDFs, a 42-question golden set, retrieval metrics and an Admin Evaluation page. See [Milestones](#milestones) for what comes next.
@@ -135,6 +137,16 @@ Each run rebuilds its own collection (`ekoa_chunks_eval`) from the six PDFs in `
 Without `--answers`, only retrieval is measured. With it, the run also checks whether the model declined the questions it should decline, and whether it cited the documents it should cite.
 
 Admins can browse every report on the Evaluation page.
+
+### Continuous integration
+
+Every pull request to `main`, and every push to it, runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml): the backend tests against a real Qdrant (with the fake model), ruff, mypy, and the frontend lint, tests and build. It then installs Ollama, pulls `bge-m3` and runs the evaluation with the **retrieval gate**:
+
+```bash
+uv run python -m app.eval.run --gate eval/gate.json
+```
+
+The gate fails the run if any question retrieves a document its role may not see, if any retired version comes back, or if hit@5 falls below 95% or recall@5 below 88%. The thresholds in [`eval/gate.json`](eval/gate.json) sit just under the baseline below, so small differences between machines don't fail it but losing a question's answering clause does. The report is attached to the run as an artifact. Answers and judged scores are not part of CI: they need the chat model and take minutes to hours.
 
 ### Baseline
 

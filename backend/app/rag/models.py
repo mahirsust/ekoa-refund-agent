@@ -5,6 +5,10 @@ from pydantic import BaseModel, field_validator
 
 from app.core.roles import Role
 
+# How `search` retrieves: one query type alone, the two fused, or fused then reranked.
+RetrievalMode = Literal["dense", "bm25", "rrf", "dbsf", "rrf_rerank"]
+RETRIEVAL_MODES: tuple[RetrievalMode, ...] = ("dense", "bm25", "rrf", "dbsf", "rrf_rerank")
+
 
 class DocumentMeta(BaseModel):
     """Metadata of a policy document (read from its PDF properties)."""

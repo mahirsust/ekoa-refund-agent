@@ -3,7 +3,7 @@
 CLI (from the repo root): uv run python -m app.eval.run [--answers] [--k 3,5,10]
                                  [--golden PATH] [--corpus GLOB] [--gate PATH]
 
-Retrieval uses the app's own `hybrid_search`. `--answers` also runs the answer step on
+Retrieval uses the app's own `search`. `--answers` also runs the answer step on
 the top 5 chunks and checks refusals and cited documents: rule checks, no judge model.
 `--gate` checks the run against thresholds (as CI does) and exits 1 on any breach.
 """
@@ -58,7 +58,7 @@ from app.rag.generator import generate_answer
 from app.rag.ingest import ingest_pdf
 from app.rag.models import Chunk
 from app.rag.qdrant_store import qdrant_errors
-from app.rag.retriever import RetrievedChunk, hybrid_search
+from app.rag.retriever import RetrievedChunk, search
 
 GOLDEN_PATH = REPO_ROOT / "eval" / "datasets" / "golden.jsonl"
 CORPUS_GLOB = str(REPO_ROOT / "data" / "sample_docs" / "*.pdf")
@@ -158,7 +158,7 @@ def run_eval(
     results: list[ItemResult] = []
     for item in items:
         spans = resolve_passages(item, docs)
-        hits = hybrid_search(
+        hits = search(
             client, collection, embedder, item.question, item.role,
             k=max(ks), prefetch_limit=config.prefetch_limit,
         )  # fmt: skip

@@ -12,7 +12,7 @@ from app.core.config import Settings, get_settings
 from app.llm.base import Embedder
 from app.llm.factory import get_chat, get_embedder
 from app.rag.ingest import IngestResult, ingest_pdf
-from app.rag.retriever import RetrievedChunk, hybrid_search
+from app.rag.retriever import RetrievedChunk, search
 
 
 def init_app_state(app: FastAPI, settings: Settings) -> None:
@@ -20,7 +20,7 @@ def init_app_state(app: FastAPI, settings: Settings) -> None:
     embedder = get_embedder(settings)
 
     def retrieve(question: str, role: str) -> list[RetrievedChunk]:
-        return hybrid_search(qdrant, settings.collection, embedder, question, role)
+        return search(qdrant, settings.collection, embedder, question, role)
 
     app.state.qdrant = qdrant
     app.state.embedder = embedder

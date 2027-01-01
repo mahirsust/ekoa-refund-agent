@@ -9,7 +9,7 @@ from app.llm.fake import FakeEmbedder
 from app.main import create_app
 from app.rag.ingest import ingest_pdf
 from app.rag.ingest import main as ingest_main
-from app.rag.retriever import hybrid_search
+from app.rag.retriever import search
 from tests.fixtures.policies import FINANCE_ONLY, MINI, pdf, with_meta
 
 MINI_V2 = with_meta(MINI, version="v2")
@@ -35,7 +35,7 @@ def test_new_version_retires_old(qdrant: QdrantClient, collection: str) -> None:
 
     ingest_pdf(qdrant, collection, embedder, pdf(MINI))
 
-    results = hybrid_search(qdrant, collection, embedder, "photo of the damage", "employee")
+    results = search(qdrant, collection, embedder, "photo of the damage", "employee")
     assert results
     assert {r.chunk.version for r in results} == {"v3"}
     docs = {(d["doc_id"], d["version"]): d for d in _list_documents(collection)}
@@ -68,7 +68,7 @@ def test_reupload_same_version_drops_removed_clause(qdrant: QdrantClient, collec
 
     result = ingest_pdf(qdrant, collection, embedder, pdf(without_22))
 
-    results = hybrid_search(qdrant, collection, embedder, "opened software licence key", "employee")
+    results = search(qdrant, collection, embedder, "opened software licence key", "employee")
     assert all(r.chunk.clause_id != "§2.2" for r in results)
     docs = {(d["doc_id"], d["version"]): d for d in _list_documents(collection)}
     assert docs[("refund-policy", "v3")]["chunk_count"] == result.chunks_indexed == 2

@@ -3,7 +3,8 @@ from qdrant_client import QdrantClient
 
 from app.llm.fake import FakeEmbedder
 from app.rag.ingest import ingest_pdf
-from app.rag.retriever import hybrid_search
+from app.rag.models import RetrievalMode
+from app.rag.retriever import search
 from tests.fixtures.policies import FINANCE_ONLY, MINI, MINI_V2_SUPERSEDED, pdf
 
 pytestmark = pytest.mark.integration
@@ -20,7 +21,7 @@ def indexed(qdrant: QdrantClient, collection: str) -> str:
 
 
 def _search(client: QdrantClient, collection: str, query: str, role: str, k: int = 5):  # type: ignore[no-untyped-def]
-    return hybrid_search(client, collection, FakeEmbedder(), query, role, k=k)
+    return search(client, collection, FakeEmbedder(), query, role, k=k)
 
 
 def test_exact_clause_id_found(qdrant: QdrantClient, indexed: str) -> None:
@@ -55,3 +56,48 @@ def test_missing_collection_returns_nothing(qdrant: QdrantClient, collection: st
 
 def test_returns_at_most_k(qdrant: QdrantClient, indexed: str) -> None:
     assert len(_search(qdrant, indexed, "refund", "admin", k=2)) <= 2
+
+
+FUSION_FREE_AND_FUSED: list[RetrievalMode] = ["dense", "bm25", "rrf", "dbsf"]
+
+
+class _NoEmbedder(FakeEmbedder):
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        raise AssertionError("bm25 mode must not embed the query")
+
+
+@pytest.mark.parametrize("mode", FUSION_FREE_AND_FUSED)
+def test_mode_blocks_restricted(qdrant: QdrantClient, indexed: str, mode: RetrievalMode) -> None:
+    query = "chargeback reconciliation"
+    as_employee = search(qdrant, indexed, FakeEmbedder(), query, "employee", mode=mode, k=20)
+    as_finance = search(qdrant, indexed, FakeEmbedder(), query, "finance_manager", mode=mode, k=20)
+
+    # The query does reach the finance-only document, so it is the filter that blocks it.
+    assert any(r.chunk.doc_id == "finance-controls-test" for r in as_finance)
+    assert all("employee" in r.chunk.allowed_roles for r in as_employee)
+    assert all(r.chunk.doc_id != "finance-controls-test" for r in as_employee)
+
+
+@pytest.mark.parametrize("mode", FUSION_FREE_AND_FUSED)
+def test_mode_hides_superseded(qdrant: QdrantClient, indexed: str, mode: RetrievalMode) -> None:
+    results = search(
+        qdrant, indexed, FakeEmbedder(), "legacy grace period 45 days", "employee", mode=mode
+    )
+
+    assert results
+    assert all(r.chunk.is_current for r in results)
+
+
+@pytest.mark.parametrize("mode", FUSION_FREE_AND_FUSED)
+def test_mode_returns_at_most_k(qdrant: QdrantClient, indexed: str, mode: RetrievalMode) -> None:
+    assert len(search(qdrant, indexed, FakeEmbedder(), "refund", "admin", mode=mode, k=2)) <= 2
+
+
+def test_bm25_mode_finds_exact_clause_id(qdrant: QdrantClient, indexed: str) -> None:
+    results = search(qdrant, indexed, FakeEmbedder(), "§3.4", "employee", mode="bm25")
+
+    assert results[0].chunk.clause_id == "§3.4"
+
+
+def test_bm25_mode_does_not_embed(qdrant: QdrantClient, indexed: str) -> None:
+    assert search(qdrant, indexed, _NoEmbedder(), "refund", "employee", mode="bm25")

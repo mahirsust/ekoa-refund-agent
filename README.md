@@ -170,3 +170,30 @@ Run `20261231T191517Z`, with `bge-m3` embeddings, `qwen2.5:3b-instruct` answers,
 Retrieval is strong on this small corpus, apart from paraphrases (recall@5 72%); most failures are the model declining answers it was given. Results vary a little between runs: the model's answers are not fully repeatable, and equal scores can swap places in the ranking. An earlier run on the same documents had 8 failures (`su-004` and `su-005` were also declined) and a multi-hop MRR of 0.62.
 
 **Golden set status:** 42 items, 6 per category, 5 of them [from live use](eval/datasets/seed-cases.md). 0 of 42 have been reviewed by a person yet (`reviewed: false`), so treat the numbers as a first baseline, not a verdict.
+
+### Retrieval ablation
+
+The same golden set, run through five retrieval setups on 2027-01-01 (`uv run python -m app.eval.run --retrieval all`, reports `20270101T204158Z` to `20270101T204202Z`). Latency is the time to retrieve for one question (embedding the question, Qdrant, and reranking where used) on a laptop CPU.
+
+| Configuration | Recall@5 | Precision@5 | MRR | nDCG@5 | p95 latency (ms) |
+| --- | --- | --- | --- | --- | --- |
+| Dense only | 94% | 28% | 0.92 | 0.89 | 149 |
+| BM25 only | 83% | 23% | 0.74 | 0.72 | 49 |
+| Hybrid (RRF) | 93% | 27% | 0.83 | 0.82 | 176 |
+| Hybrid (DBSF) | 89% | 26% | 0.83 | 0.82 | 164 |
+| Hybrid + rerank | 96% | 29% | 0.86 | 0.86 | 4,543 |
+
+Recall@5 by question type:
+
+| Configuration | Single fact | Multi-hop | Exact identifier | Paraphrase | Superseded version |
+| --- | --- | --- | --- | --- | --- |
+| Dense only | 100% | 94% | 100% | 78% | 100% |
+| BM25 only | 100% | 58% | 100% | 64% | 92% |
+| Hybrid (RRF) | 100% | 92% | 100% | 72% | 100% |
+| Hybrid (DBSF) | 100% | 92% | 100% | 64% | 92% |
+| Hybrid + rerank | 100% | 92% | 100% | 94% | 92% |
+
+- **The reranker fixes paraphrases:** recall@5 rises from 72% to 94%, and `pa-001`'s answering clause (Refund Policy §2.1) now reaches the top 5. It costs about 3.7 s per question (median 3.9 s against 0.13 s), and superseded-version recall drops from 100% to 92%.
+- **Dense search alone beats the hybrid on this corpus:** better MRR (0.92 against 0.83) and nDCG, and slightly better recall. BM25 adds little here: dense search alone already finds every exact clause number (recall@5 100%).
+- **BM25 alone** is the fastest and the weakest, especially on multi-hop questions (58%).
+- All five setups had 0 ACL leaks and 0 stale hits. The golden set is still unreviewed (see above), and 30 answerable questions is a small sample: one question moves recall@5 by about 3 points.
